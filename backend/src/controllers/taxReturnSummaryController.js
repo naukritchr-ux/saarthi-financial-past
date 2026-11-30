@@ -135,6 +135,14 @@ const createDatabasePayload = (body) => {
   );
 
   return {
+    // Persist the category and PAN used by the frontend. Without these
+    // fields, new records cannot be reliably separated into the two workspaces.
+    data_category: nullableText(
+      body.data_category ?? body.dataCategory
+    ),
+
+    pan: nullableText(body.pan)?.toUpperCase() || null,
+
     financial_year:
       nullableText(
         body.financial_year ?? body.financialYear
@@ -811,6 +819,365 @@ const generateTaxReturnSummaryPDF = async (req, res) => {
 
 
 // ------------------------------
+// DATABASE-DRIVEN TALENT CORNER REPORTS
+// ------------------------------
+
+const fetchTalentCornerRecords = async (financialYear = null) => {
+  const supabase = getSupabase();
+  const pageSize = 1000;
+  let offset = 0;
+  const records = [];
+
+  // Supabase applies a row limit to individual requests. Read in pages so
+  // future additions are not silently omitted from a consolidated report.
+  while (true) {
+    let query = supabase
+      .from(TABLE_NAME)
+      .select("*")
+      .eq("data_category", "Talent Corner")
+      .order("financial_year", { ascending: true })
+      .order("name", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+
+    if (financialYear) {
+      query = query.eq("financial_year", financialYear);
+    }
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    const page = data || [];
+    records.push(...page);
+    if (page.length < pageSize) break;
+    offset += pageSize;
+  }
+
+  return records;
+};
+
+const reportField = (record, ...keys) => {
+  for (const key of keys) {
+    if (record?.[key] !== undefined && record?.[key] !== null) {
+      return record[key];
+    }
+  }
+  return null;
+};
+
+const reportNumber = (record, ...keys) =>
+  numericValue(reportField(record, ...keys));
+
+const reportCurrency = (record, ...keys) => {
+  const value = reportField(record, ...keys);
+  return value === null || value === "" ? "Not available" : formatCurrency(value);
+};
+
+const reportDifference = (record, leftValue, ...rightKeys) => {
+  const rightValue = reportField(record, ...rightKeys);
+  if (rightValue === null || rightValue === "") return "Not available";
+  return formatCurrency(numericValue(rightValue) - leftValue);
+};
+
+const startReportPdf = (res, filename, title, subtitle) => {
+  const doc = new PDFDocument({
+    size: "A4",
+    layout: "landscape",
+    margins: { top: 35, bottom: 38, left: 30, right: 30 },
+    bufferPages: true,
+  });
+
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="${filename}"`
+  );
+  doc.pipe(res);
+
+  doc
+    .fillColor("#172B4D")
+    .font("Helvetica-Bold")
+    .fontSize(17)
+    .text(title, { align: "center" });
+  doc
+    .moveDown(0.25)
+    .fillColor("#667085")
+    .font("Helvetica")
+    .fontSize(9)
+    .text(subtitle, { align: "center" });
+  doc.moveDown(0.7);
+  doc
+    .strokeColor("#C9B98B")
+    .lineWidth(1)
+    .moveTo(30, doc.y)
+    .lineTo(doc.page.width - 30, doc.y)
+    .stroke();
+  doc.moveDown(0.8);
+
+  return doc;
+};
+
+const reportSection = (doc, title) => {
+  if (doc.y > doc.page.height - 95) doc.addPage();
+  doc
+    .moveDown(0.35)
+    .fillColor("#172B4D")
+    .font("Helvetica-Bold")
+    .fontSize(11)
+    .text(title);
+  doc.moveDown(0.4);
+};
+
+const reportTable = (doc, headers, rows, widths, rowHeight = 25) => {
+  drawTable(doc, headers, rows, {
+    x: 30,
+    width: doc.page.width - 60,
+    columnWidths: widths,
+    rowHeight,
+  });
+};
+
+const buildTalentCornerSummaryPdf = async (req, res) => {
+  try {
+    const records = await fetchTalentCornerRecords();
+
+    if (!records.length) {
+      return res.status(404).json({
+        success: false,
+        message: "No Talent Corner tax records are available for this report.",
+      });
+    }
+
+    const firstRecord = records[0];
+    const companyName = reportField(firstRecord, "name", "taxpayer_name") || "Not available";
+    const companyPan = reportField(firstRecord, "pan") || "Not available";
+
+    const totals = records.reduce((sum, record) => {
+      const itrTax = reportNumber(record, "tax_payable");
+      const tds = reportNumber(record, "tds_claim");
+      sum.grossIncome += reportNumber(record, "gross_income");
+      sum.taxPayable += itrTax;
+      sum.tdsClaimed += tds;
+      sum.expectedRefund += tds - itrTax;
+      sum.assessedIncome += reportNumber(record, "income_assessment", "total_assessed_income");
+      sum.assessedTax += reportNumber(record, "income_tax", "total_assessed_tax_payable");
+      sum.assessedTds += reportNumber(record, "tds_credit");
+      sum.refundBeforeInterest += reportNumber(record, "refund_amount", "refund_amount_before_interest");
+      sum.interest += reportNumber(record, "interest");
+      return sum;
+    }, {
+      grossIncome: 0, taxPayable: 0, tdsClaimed: 0, expectedRefund: 0,
+      assessedIncome: 0, assessedTax: 0, assessedTds: 0,
+      refundBeforeInterest: 0, interest: 0,
+    });
+
+    const doc = startReportPdf(
+      res,
+      "Talent_Corner_Tax_Return_Summary_Report.pdf",
+      "TAX RETURN SUMMARY REPORT",
+      `Talent Corner · Generated on ${formatDate(new Date())} · ${records.length} saved record(s)`
+    );
+
+    reportSection(doc, "1. COMPANY INFORMATION");
+    reportTable(doc, ["Particulars", "Details"], [
+      ["Assessee / Company", companyName],
+      ["PAN", companyPan],
+      ["Report scope", "All saved Talent Corner financial years"],
+    ], [190, doc.page.width - 250], 25);
+
+    reportSection(doc, "2. CONSOLIDATED OVERVIEW");
+    reportTable(doc, ["Particulars", "Amount"], [
+      ["Total Gross Income", formatCurrency(totals.grossIncome)],
+      ["Total Tax Payable", formatCurrency(totals.taxPayable)],
+      ["Total TDS Claimed", formatCurrency(totals.tdsClaimed)],
+      ["Expected Refund / (Tax Payable)", formatCurrency(totals.expectedRefund)],
+    ], [350, doc.page.width - 410], 25);
+
+    reportSection(doc, "3. YEAR-WISE ITR RECORDS");
+    const yearRows = records.map(record => [
+      reportField(record, "financial_year") || "-",
+      reportField(record, "assessment_year") || "-",
+      reportField(record, "name", "taxpayer_name") || "-",
+      formatCurrency(reportNumber(record, "gross_income")),
+      formatCurrency(reportNumber(record, "tax_payable")),
+      formatCurrency(reportNumber(record, "tds_claim")),
+      formatCurrency(reportNumber(record, "tds_claim") - reportNumber(record, "tax_payable")),
+    ]);
+    yearRows.push([
+      "TOTAL", "", "", formatCurrency(totals.grossIncome),
+      formatCurrency(totals.taxPayable), formatCurrency(totals.tdsClaimed),
+      formatCurrency(totals.expectedRefund),
+    ]);
+    reportTable(doc,
+      ["FY", "AY", "Taxpayer", "Gross Income", "Tax Payable", "TDS Claimed", "Refund / (Payable)"],
+      yearRows,
+      [58, 58, 145, 105, 105, 105, doc.page.width - 636],
+      27
+    );
+
+    reportSection(doc, "4. ASSESSMENT DETAILS – INCOME TAX DEPARTMENT");
+    const assessmentRows = records.map(record => {
+      const refund = reportNumber(record, "refund_amount", "refund_amount_before_interest");
+      const interest = reportNumber(record, "interest");
+      return [
+        reportField(record, "financial_year") || "-",
+        reportField(record, "order_type") || "-",
+        formatDate(reportField(record, "date_of_order")),
+        reportCurrency(record, "income_assessment", "total_assessed_income"),
+        reportCurrency(record, "income_tax", "total_assessed_tax_payable"),
+        reportCurrency(record, "tds_credit"),
+        reportCurrency(record, "refund_amount", "refund_amount_before_interest"),
+        reportCurrency(record, "interest"),
+        (reportField(record, "refund_amount", "refund_amount_before_interest") === null || reportField(record, "interest") === null)
+          ? "Not available"
+          : formatCurrency(refund + interest),
+      ];
+    });
+    reportTable(doc,
+      ["FY", "Order Type", "Order Date", "Assessed Income", "Assessed Tax", "TDS Credit", "Refund Before Int.", "Interest", "Net Refund"],
+      assessmentRows,
+      [48, 85, 68, 100, 90, 78, 100, 70, doc.page.width - 699],
+      29
+    );
+
+    reportSection(doc, "5. ITR FILED VS ASSESSED");
+    const comparisonRows = [];
+    records.forEach(record => {
+      const fy = reportField(record, "financial_year") || "-";
+      const comparisons = [
+        ["Total Income", reportNumber(record, "gross_income"), reportNumber(record, "income_assessment", "total_assessed_income")],
+        ["Tax Payable", reportNumber(record, "tax_payable"), reportNumber(record, "income_tax", "total_assessed_tax_payable")],
+        ["TDS Credit", reportNumber(record, "tds_claim"), reportNumber(record, "tds_credit")],
+        ["Refund Before Interest", reportNumber(record, "tds_claim") - reportNumber(record, "tax_payable"), reportNumber(record, "refund_amount", "refund_amount_before_interest")],
+      ];
+      comparisons.forEach(([particular, itr, assessed]) => {
+        comparisonRows.push([fy, particular, formatCurrency(itr), formatCurrency(assessed), formatCurrency(assessed - itr)]);
+      });
+    });
+    reportTable(doc,
+      ["FY", "Particulars", "ITR Filed", "Assessed", "Difference (Assessed − ITR)"],
+      comparisonRows,
+      [65, 190, 155, 155, doc.page.width - 625],
+      25
+    );
+
+    doc.end();
+  } catch (error) {
+    console.error("Talent Corner summary PDF error:", error);
+    if (!res.headersSent) {
+      return res.status(500).json({
+        success: false,
+        message: "Unable to generate the Talent Corner Tax Return Summary Report.",
+        error: error.message,
+      });
+    }
+    res.end();
+  }
+};
+
+const buildTalentCornerComputationPdf = async (req, res) => {
+  try {
+    const financialYear = nullableText(req.query.financial_year || req.query.financialYear);
+    if (!financialYear) {
+      return res.status(400).json({
+        success: false,
+        message: "Select a financial year to generate the Income Tax Computation.",
+      });
+    }
+
+    const records = await fetchTalentCornerRecords(financialYear);
+    if (!records.length) {
+      return res.status(404).json({
+        success: false,
+        message: `No Talent Corner tax records found for FY ${financialYear}.`,
+      });
+    }
+
+    const assessmentYear = reportField(records[0], "assessment_year") || "Not available";
+    const doc = startReportPdf(
+      res,
+      `Talent_Corner_Income_Tax_Computation_FY_${financialYear.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`,
+      "INCOME TAX COMPUTATION",
+      `Talent Corner · Previous Year ${financialYear} · Assessment Year ${assessmentYear}`
+    );
+
+    records.forEach((record, index) => {
+      if (index > 0) doc.addPage();
+      const name = reportField(record, "name", "taxpayer_name") || "Not available";
+      const pan = reportField(record, "pan") || "Not available";
+      const grossIncome = reportNumber(record, "gross_income");
+      const taxPayable = reportNumber(record, "tax_payable");
+      const tdsClaimed = reportNumber(record, "tds_claim");
+      const expectedRefund = tdsClaimed - taxPayable;
+      const assessedIncome = reportNumber(record, "income_assessment", "total_assessed_income");
+      const assessedTax = reportNumber(record, "income_tax", "total_assessed_tax_payable");
+      const tdsCredit = reportNumber(record, "tds_credit");
+      const refundBeforeInterest = reportNumber(record, "refund_amount", "refund_amount_before_interest");
+      const interest = reportNumber(record, "interest");
+      const netRefund = refundBeforeInterest + interest;
+
+      if (index > 0) {
+        doc.fillColor("#172B4D").font("Helvetica-Bold").fontSize(14)
+          .text("INCOME TAX COMPUTATION", { align: "center" });
+        doc.moveDown(0.6);
+      }
+
+      reportSection(doc, "1. COMPANY / ASSESSEE INFORMATION");
+      reportTable(doc, ["Particulars", "Details"], [
+        ["Assessee", name],
+        ["PAN / GIR", pan],
+        ["Previous Year", financialYear],
+        ["Assessment Year", assessmentYear],
+        ["ITR Form Type", reportField(record, "form_type", "itr_form_type") || "Not available"],
+        ["Filing Status", reportField(record, "filing_status") || "Not available"],
+        ["ITR Filing Date", formatDate(reportField(record, "itr_filing_date", "filing_date"))],
+        ["Assessment Order", reportField(record, "order_type") || "Not available"],
+        ["Date of Order", formatDate(reportField(record, "date_of_order"))],
+      ], [220, doc.page.width - 280], 24);
+
+      reportSection(doc, "2. ITR FILED BY TALENT CORNER");
+      reportTable(doc, ["Particulars", "Amount"], [
+        ["Total Income / Gross Income", formatCurrency(grossIncome)],
+        ["Tax Payable", formatCurrency(taxPayable)],
+        ["Less: Tax Deducted at Source (TDS Claimed)", formatCurrency(tdsClaimed)],
+        ["Refund / (Tax Payable)", formatCurrency(expectedRefund)],
+      ], [420, doc.page.width - 480], 25);
+
+      reportSection(doc, "3. ITR FILED VS ASSESSED BY INCOME TAX DEPARTMENT");
+      const comparisonRows = [
+        ["Total Income", formatCurrency(grossIncome), reportCurrency(record, "income_assessment", "total_assessed_income"), reportDifference(record, grossIncome, "income_assessment", "total_assessed_income")],
+        ["Tax Payable", formatCurrency(taxPayable), reportCurrency(record, "income_tax", "total_assessed_tax_payable"), reportDifference(record, taxPayable, "income_tax", "total_assessed_tax_payable")],
+        ["TDS Credit", formatCurrency(tdsClaimed), reportCurrency(record, "tds_credit"), reportDifference(record, tdsClaimed, "tds_credit")],
+        ["Refund Before Interest", formatCurrency(expectedRefund), reportCurrency(record, "refund_amount", "refund_amount_before_interest"), reportDifference(record, expectedRefund, "refund_amount", "refund_amount_before_interest")],
+        ["Interest", "—", reportCurrency(record, "interest"), reportField(record, "interest") === null ? "Not available" : formatCurrency(interest)],
+        ["Net Refund", formatCurrency(expectedRefund), (reportField(record, "refund_amount", "refund_amount_before_interest") === null || reportField(record, "interest") === null) ? "Not available" : formatCurrency(netRefund), (reportField(record, "refund_amount", "refund_amount_before_interest") === null || reportField(record, "interest") === null) ? "Not available" : formatCurrency(netRefund - expectedRefund)],
+      ];
+      reportTable(doc,
+        ["Particulars", "ITR Filed", "Assessed", "Difference (Assessed − ITR)"],
+        comparisonRows,
+        [220, 170, 170, doc.page.width - 620],
+        27
+      );
+
+      doc.moveDown(0.6).font("Helvetica").fontSize(8).fillColor("#667085")
+        .text("This computation is generated from saved Talent Corner records in the database. Company details not stored in the current tax-return table are not included.");
+    });
+
+    doc.end();
+  } catch (error) {
+    console.error("Talent Corner computation PDF error:", error);
+    if (!res.headersSent) {
+      return res.status(500).json({
+        success: false,
+        message: "Unable to generate the Talent Corner Income Tax Computation.",
+        error: error.message,
+      });
+    }
+    res.end();
+  }
+};
+
+
+// ------------------------------
 // EXPORT CONTROLLERS
 // ------------------------------
 
@@ -818,4 +1185,6 @@ module.exports = {
   getTaxReturnSummary,
   saveTaxReturnSummary,
   generateTaxReturnSummaryPDF,
+  buildTalentCornerSummaryPdf,
+  buildTalentCornerComputationPdf,
 };
