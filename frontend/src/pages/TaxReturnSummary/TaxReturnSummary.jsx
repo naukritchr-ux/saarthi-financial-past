@@ -576,6 +576,7 @@ function TaxReturnSummary() {
   const [reportFY, setReportFY] = useState("all");
   const [reportStatus, setReportStatus] = useState("all");
   const [reportType, setReportType] = useState("all");
+  const [reportDownloadType, setReportDownloadType] = useState("");
   const [reconciliationPage, setReconciliationPage] = useState(0);
   // Tax Reconciliation filters (Talent Corner page).
   const [reconFy, setReconFy] = useState("all");
@@ -3483,6 +3484,60 @@ function TaxReturnSummary() {
     </div>
   );
 
+  const downloadTalentCornerReport = async (reportType) => {
+    if (category !== "Talent Corner") {
+      showMessage("These reports are available only in the Talent Corner section.", "error");
+      return;
+    }
+
+    if (reportType === "computation" && reportFY === "all") {
+      showMessage("Select a financial year before downloading the Income Tax Computation.", "error");
+      return;
+    }
+
+    setReportDownloadType(reportType);
+    setMessage("");
+
+    try {
+      const endpoint = reportType === "summary"
+        ? `${TAX_RETURN_API_URL}/reports/talent-corner-summary.pdf`
+        : `${TAX_RETURN_API_URL}/reports/talent-corner-computation.pdf?financial_year=${encodeURIComponent(reportFY)}`;
+
+      const response = await fetch(endpoint);
+      const contentType = response.headers.get("content-type") || "";
+
+      if (!response.ok) {
+        let errorMessage = "Unable to generate the requested report.";
+        if (contentType.includes("application/json")) {
+          const result = await response.json();
+          errorMessage = result?.message || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      if (!contentType.includes("application/pdf")) {
+        throw new Error("The server did not return a PDF file.");
+      }
+
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = reportType === "summary"
+        ? "Talent_Corner_Tax_Return_Summary_Report.pdf"
+        : `Talent_Corner_Income_Tax_Computation_FY_${reportFY}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      showMessage("Report downloaded successfully.", "success");
+    } catch (error) {
+      showMessage(error.message || "Unable to download the report.", "error");
+    } finally {
+      setReportDownloadType("");
+    }
+  };
+
   const renderReports = () => {
     const reportRecords = records.filter(record => {
       const matchesFY =
@@ -3628,6 +3683,54 @@ function TaxReturnSummary() {
             </button>
           </div>
         </section>
+
+        {category === "Talent Corner" && (
+          <section className="trs-panel trs-report-download-panel">
+            <div className="trs-panel-heading">
+              <div>
+                <span className="trs-panel-kicker">DOWNLOAD REPORTS</span>
+                <h3>Talent Corner Tax Reports</h3>
+                <p>Generate PDF reports directly from saved database records. Newly added records are included automatically.</p>
+              </div>
+            </div>
+
+            <div className="trs-report-download-grid">
+              <article className="trs-report-download-card">
+                <div className="trs-report-download-icon">▤</div>
+                <div className="trs-report-download-copy">
+                  <h4>Tax Return Summary Report</h4>
+                  <p>Consolidated company information, year-wise ITR records, assessment details and ITR-versus-assessment comparison across all financial years.</p>
+                  <small>All saved financial years</small>
+                </div>
+                <button
+                  type="button"
+                  className="trs-primary-btn"
+                  onClick={() => downloadTalentCornerReport("summary")}
+                  disabled={Boolean(reportDownloadType) || !records.length}
+                >
+                  {reportDownloadType === "summary" ? "Generating…" : "↓ Download PDF"}
+                </button>
+              </article>
+
+              <article className="trs-report-download-card">
+                <div className="trs-report-download-icon">₹</div>
+                <div className="trs-report-download-copy">
+                  <h4>Income Tax Computation</h4>
+                  <p>Detailed ITR computation and comparison with the Income Tax Department assessment for the selected financial year.</p>
+                  <small>{reportFY === "all" ? "Select a financial year above" : `Selected: FY ${reportFY}`}</small>
+                </div>
+                <button
+                  type="button"
+                  className="trs-primary-btn"
+                  onClick={() => downloadTalentCornerReport("computation")}
+                  disabled={Boolean(reportDownloadType) || !records.length || reportFY === "all"}
+                >
+                  {reportDownloadType === "computation" ? "Generating…" : "↓ Download PDF"}
+                </button>
+              </article>
+            </div>
+          </section>
+        )}
 
         <div className="trs-report-result-head">
           <div>

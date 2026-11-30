@@ -4349,3 +4349,15 @@
   .trs-tr-dialog-body { padding: 18px; }
   .trs-tr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Database-driven Talent Corner report downloads */
+.trs-report-download-panel { margin: 16px 0; }
+.trs-report-download-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.trs-report-download-card { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border: 1px solid #e8e2d6; border-radius: 11px; background: #fff; }
+.trs-report-download-icon { display: grid; flex: 0 0 38px; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: #f4ecd7; color: #987515; font-size: 19px; font-weight: 800; }
+.trs-report-download-copy { flex: 1; min-width: 0; }
+.trs-report-download-copy h4 { margin: 0 0 6px; color: var(--trs-navy, #172b4d); font-size: 12px; }
+.trs-report-download-copy p { margin: 0 0 8px; color: var(--trs-muted, #718096); font-size: 10px; line-height: 1.55; }
+.trs-report-download-copy small { color: #9a7a32; font-size: 9px; font-weight: 700; }
+.trs-report-download-card .trs-primary-btn { flex: 0 0 auto; align-self: center; white-space: nowrap; }
+@media (max-width: 760px) { .trs-report-download-grid { grid-template-columns: 1fr; } .trs-report-download-card { flex-wrap: wrap; } .trs-report-download-card .trs-primary-btn { margin-left: 50px; } }
