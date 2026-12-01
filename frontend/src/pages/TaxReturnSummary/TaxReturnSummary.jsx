@@ -587,6 +587,7 @@ function TaxReturnSummary() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [reportFY, setReportFY] = useState("all");
+  const [reportMember, setReportMember] = useState("");
   const [reportStatus, setReportStatus] = useState("all");
   const [reportType, setReportType] = useState("all");
   const [reportDownloadType, setReportDownloadType] = useState("");
@@ -830,6 +831,7 @@ function TaxReturnSummary() {
     setStatusFilter("all");
     setSearch("");
     setReportFY("all");
+    setReportMember("");
     setReportStatus("all");
     setReportType("all");
     setShowConfirm(false);
@@ -3490,6 +3492,79 @@ function TaxReturnSummary() {
     }
   };
 
+  // Doshi Family PDF reports (overall / member / year / individual return).
+  const downloadDoshiReport = async reportKind => {
+    if (category !== "Doshi Family") {
+      showMessage("These reports are available only in the Doshi Family section.", "error");
+      return;
+    }
+
+    const needsMember = reportKind === "member" || reportKind === "return";
+    const needsYear = reportKind === "year" || reportKind === "return";
+
+    if (needsMember && !reportMember) {
+      showMessage("Select a family member before downloading this report.", "error");
+      return;
+    }
+
+    if (needsYear && reportFY === "all") {
+      showMessage("Select a financial year before downloading this report.", "error");
+      return;
+    }
+
+    const safeName = value =>
+      String(value || "")
+        .trim()
+        .replace(/[^a-zA-Z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "");
+
+    const memberRecord = records.find(record => taxpayerKey(record) === reportMember);
+    const memberLabel = safeName(memberRecord?.name) || "Member";
+    const fyLabel = safeName(reportFY);
+
+    const params = new URLSearchParams();
+    if (needsMember) params.set("member", reportMember);
+    if (needsYear) params.set("financial_year", reportFY);
+    const queryString = params.toString() ? `?${params.toString()}` : "";
+
+    const config = {
+      overall: {
+        path: "doshi-family-overall.pdf",
+        fileName: "Doshi_Family_Overall_Report.pdf",
+      },
+      member: {
+        path: "doshi-family-member.pdf",
+        fileName: `Doshi_Family_Member_Report_${memberLabel}.pdf`,
+      },
+      year: {
+        path: "doshi-family-year.pdf",
+        fileName: `Doshi_Family_Year_Report_FY_${fyLabel}.pdf`,
+      },
+      return: {
+        path: "doshi-family-return.pdf",
+        fileName: `Doshi_Family_Individual_Return_${memberLabel}_FY_${fyLabel}.pdf`,
+      },
+    }[reportKind];
+
+    setReportDownloadType(`doshi-${reportKind}`);
+    setMessage("");
+
+    try {
+      const blob = await requestPdfBlob(
+        `${TAX_RETURN_API_URL}/reports/${config.path}${queryString}`
+      );
+
+      finishPdf(
+        { method: savePdfBlob(blob, config.fileName), blob, fileName: config.fileName },
+        "Report downloaded successfully."
+      );
+    } catch (error) {
+      showMessage(error.message || "Unable to download the report.", "error");
+    } finally {
+      setReportDownloadType("");
+    }
+  };
+
   const renderReports = () => {
     const reportRecords = records.filter(record => {
       const matchesFY =
@@ -3683,6 +3758,111 @@ function TaxReturnSummary() {
             </div>
           </section>
         )}
+
+        {category === "Doshi Family" && (() => {
+          const doshiMembers = [
+            ...new Map(records.map(record => [taxpayerKey(record), record])).entries(),
+          ]
+            .map(([key, record]) => ({
+              key,
+              label: record.pan?.trim() ? `${record.name} (${record.pan.trim()})` : record.name,
+            }))
+            .sort((a, b) => a.label.localeCompare(b.label));
+
+          const busy = Boolean(reportDownloadType);
+          const noMember = !reportMember;
+          const noYear = reportFY === "all";
+
+          const cards = [
+            {
+              kind: "overall",
+              icon: "▤",
+              title: "Overall Report",
+              text: "Family overview, summary by family member and the year-wise ITR records of every member.",
+              note: "All members · all saved years",
+              disabled: false,
+            },
+            {
+              kind: "member",
+              icon: "◉",
+              title: "Member Report",
+              text: "Overview, year-wise ITR records and assessment details for the selected family member.",
+              note: noMember ? "Select a family member below" : "Selected member",
+              disabled: noMember,
+            },
+            {
+              kind: "year",
+              icon: "▦",
+              title: "Year Report",
+              text: "Every family member's ITR record for the selected financial year with combined totals.",
+              note: noYear ? "Select a financial year above" : `Selected: FY ${reportFY}`,
+              disabled: noYear,
+            },
+            {
+              kind: "return",
+              icon: "₹",
+              title: "Individual Return",
+              text: "Income Tax Computation of the selected family member for the selected financial year.",
+              note:
+                noMember || noYear
+                  ? "Select a member and a financial year"
+                  : `Selected: FY ${reportFY}`,
+              disabled: noMember || noYear,
+            },
+          ];
+
+          return (
+            <section className="trs-panel trs-report-download-panel">
+              <div className="trs-panel-heading">
+                <div>
+                  <span className="trs-panel-kicker">DOWNLOAD REPORTS</span>
+                  <h3>Doshi Family Tax Reports</h3>
+                  <p>Generate PDF reports directly from saved database records. Newly added records are included automatically.</p>
+                </div>
+              </div>
+
+              <div className="trs-report-filters trs-report-member-filter">
+                <label>
+                  Family Member
+                  <select
+                    value={reportMember}
+                    onChange={event => setReportMember(event.target.value)}
+                  >
+                    <option value="">Select a family member</option>
+                    {doshiMembers.map(member => (
+                      <option key={member.key} value={member.key}>
+                        {member.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div className="trs-report-download-grid">
+                {cards.map(card => (
+                  <article className="trs-report-download-card" key={card.kind}>
+                    <div className="trs-report-download-icon">{card.icon}</div>
+                    <div className="trs-report-download-copy">
+                      <h4>{card.title}</h4>
+                      <p>{card.text}</p>
+                      <small>{card.note}</small>
+                    </div>
+                    <button
+                      type="button"
+                      className="trs-primary-btn"
+                      onClick={() => downloadDoshiReport(card.kind)}
+                      disabled={busy || !records.length || card.disabled}
+                    >
+                      {reportDownloadType === `doshi-${card.kind}`
+                        ? "Generating…"
+                        : "↓ Download PDF"}
+                    </button>
+                  </article>
+                ))}
+              </div>
+            </section>
+          );
+        })()}
 
         <div className="trs-report-result-head">
           <div>

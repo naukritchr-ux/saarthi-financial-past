@@ -821,7 +821,7 @@ const generateTaxReturnSummaryPDF = async (req, res) => {
 // DATABASE-DRIVEN TALENT CORNER REPORTS
 // ------------------------------
 
-const fetchTalentCornerRecords = async (financialYear = null) => {
+const fetchRecordsByCategory = async (category, financialYear = null) => {
   const supabase = getSupabase();
   const pageSize = 1000;
   let offset = 0;
@@ -833,7 +833,7 @@ const fetchTalentCornerRecords = async (financialYear = null) => {
     let query = supabase
       .from(TABLE_NAME)
       .select("*")
-      .eq("data_category", "Talent Corner")
+      .eq("data_category", category)
       .order("financial_year", { ascending: true })
       .order("name", { ascending: true })
       .range(offset, offset + pageSize - 1);
@@ -854,10 +854,19 @@ const fetchTalentCornerRecords = async (financialYear = null) => {
   return records;
 };
 
+const fetchTalentCornerRecords = (financialYear = null) =>
+  fetchRecordsByCategory("Talent Corner", financialYear);
+
+
 const {
   createReportDocument,
   renderSummaryReport,
   renderComputationReport,
+  renderDoshiOverallReport,
+  renderDoshiMemberReport,
+  renderDoshiYearReport,
+  renderDoshiReturnReport,
+  taxpayerKey,
 } = require("../reports/taxReturnSummaryReports");
 
 const buildTalentCornerSummaryPdf = async (req, res) => {
@@ -934,10 +943,132 @@ const buildTalentCornerComputationPdf = async (req, res) => {
 // EXPORT CONTROLLERS
 // ------------------------------
 
+
+// ------------------------------
+// DOSHI FAMILY PDF REPORTS
+// ------------------------------
+// GET /reports/doshi-family-overall.pdf
+// GET /reports/doshi-family-member.pdf?member=<taxpayer key>
+// GET /reports/doshi-family-year.pdf?financial_year=2023-24
+// GET /reports/doshi-family-return.pdf?member=<taxpayer key>&financial_year=2023-24
+const DOSHI_CATEGORY = "Doshi Family";
+
+const safeFilePart = (value) =>
+  String(value || "")
+    .trim()
+    .replace(/[^a-zA-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+const readReportQuery = (req) => ({
+  member: nullableText(req.query.member),
+  financialYear: nullableText(req.query.financial_year || req.query.financialYear),
+});
+
+const DOSHI_REPORTS = {
+  overall: {
+    label: "Overall Report",
+    needsMember: false,
+    needsYear: false,
+    render: renderDoshiOverallReport,
+    filename: () => "Doshi_Family_Overall_Report.pdf",
+  },
+  member: {
+    label: "Member Report",
+    needsMember: true,
+    needsYear: false,
+    render: renderDoshiMemberReport,
+    filename: (records) =>
+      `Doshi_Family_Member_Report_${safeFilePart(records[0]?.name) || "Member"}.pdf`,
+  },
+  year: {
+    label: "Year Report",
+    needsMember: false,
+    needsYear: true,
+    render: renderDoshiYearReport,
+    filename: (records, query) =>
+      `Doshi_Family_Year_Report_FY_${safeFilePart(query.financialYear)}.pdf`,
+  },
+  return: {
+    label: "Individual Return",
+    needsMember: true,
+    needsYear: true,
+    render: renderDoshiReturnReport,
+    filename: (records, query) =>
+      `Doshi_Family_Individual_Return_${safeFilePart(records[0]?.name) || "Member"}_FY_${safeFilePart(query.financialYear)}.pdf`,
+  },
+};
+
+const makeDoshiReportHandler = (type) => async (req, res) => {
+  const config = DOSHI_REPORTS[type];
+
+  try {
+    const query = readReportQuery(req);
+
+    if (config.needsMember && !query.member) {
+      return res.status(400).json({
+        success: false,
+        message: "Select a family member to generate this report.",
+      });
+    }
+
+    if (config.needsYear && !query.financialYear) {
+      return res.status(400).json({
+        success: false,
+        message: "Select a financial year to generate this report.",
+      });
+    }
+
+    let records = await fetchRecordsByCategory(
+      DOSHI_CATEGORY,
+      config.needsYear ? query.financialYear : null
+    );
+
+    if (config.needsMember) {
+      records = records.filter(
+        (record) => taxpayerKey(record) === query.member
+      );
+    }
+
+    if (!records.length) {
+      return res.status(404).json({
+        success: false,
+        message: "No Doshi Family tax records were found for the selected options.",
+      });
+    }
+
+    const doc = createReportDocument(res, config.filename(records, query));
+    config.render(doc, records);
+    doc.end();
+  } catch (error) {
+    console.error(`Doshi Family ${config.label} PDF error:`, error);
+
+    if (!res.headersSent) {
+      res.removeHeader("Content-Disposition");
+      res.setHeader("Content-Type", "application/json");
+      return res.status(500).json({
+        success: false,
+        message: `Unable to generate the Doshi Family ${config.label}.`,
+        error: error.message,
+      });
+    }
+
+    res.end();
+  }
+};
+
+const buildDoshiOverallPdf = makeDoshiReportHandler("overall");
+const buildDoshiMemberPdf = makeDoshiReportHandler("member");
+const buildDoshiYearPdf = makeDoshiReportHandler("year");
+const buildDoshiReturnPdf = makeDoshiReportHandler("return");
+
 module.exports = {
   getTaxReturnSummary,
   saveTaxReturnSummary,
   generateTaxReturnSummaryPDF,
   buildTalentCornerSummaryPdf,
   buildTalentCornerComputationPdf,
+  buildDoshiOverallPdf,
+  buildDoshiMemberPdf,
+  buildDoshiYearPdf,
+  buildDoshiReturnPdf,
 };

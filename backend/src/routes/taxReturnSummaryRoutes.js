@@ -1,4 +1,3 @@
-
 const express = require("express");
 
 const {
@@ -7,6 +6,10 @@ const {
   generateTaxReturnSummaryPDF,
   buildTalentCornerSummaryPdf,
   buildTalentCornerComputationPdf,
+  buildDoshiOverallPdf,
+  buildDoshiMemberPdf,
+  buildDoshiYearPdf,
+  buildDoshiReturnPdf,
 } = require("../controllers/taxReturnSummaryController");
 
 const {
@@ -37,5 +40,11 @@ router.post("/reports/taxpayer-summary.pdf", generateTaxpayerSummaryPdf);
 // Database-driven PDF reports for Talent Corner.
 router.get("/reports/talent-corner-summary.pdf", buildTalentCornerSummaryPdf);
 router.get("/reports/talent-corner-computation.pdf", buildTalentCornerComputationPdf);
+
+// Database-driven PDF reports for Doshi Family.
+router.get("/reports/doshi-family-overall.pdf", buildDoshiOverallPdf);
+router.get("/reports/doshi-family-member.pdf", buildDoshiMemberPdf);
+router.get("/reports/doshi-family-year.pdf", buildDoshiYearPdf);
+router.get("/reports/doshi-family-return.pdf", buildDoshiReturnPdf);
 
 module.exports = router;

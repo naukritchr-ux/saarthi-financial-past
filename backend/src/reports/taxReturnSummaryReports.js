@@ -432,6 +432,10 @@ const {
   renderComputationReport,
   renderRecordReport,
   renderTaxpayerSummaryReport,
+  renderDoshiOverallReport,
+  renderDoshiMemberReport,
+  renderDoshiYearReport,
+  renderDoshiReturnReport,
 } = (() => {
   const PDFDocument = require("pdfkit");
 
@@ -1233,12 +1237,415 @@ const {
     return { holderName: rec.name, fy: rec.fy, isTalentCorner };
   };
 
+  // ---- 4) DOSHI FAMILY REPORTS -------------------------------------------
+  //   renderDoshiOverallReport  -> all members, all years
+  //   renderDoshiMemberReport   -> one member, all years
+  //   renderDoshiYearReport     -> all members, one financial year
+  //   renderDoshiReturnReport   -> one member, one financial year (one page per return)
+  const FAMILY_NAME = "Doshi Family";
+  const FAMILY_TITLE = "Family Tax Return Report";
+  const DASH = "\u2014";
+
+  const isRevisedStatus = (status) => /revis/i.test(String(status || ""));
+
+  const readFamilyRows = (rawRecords) =>
+    rawRecords
+      .map((raw) => ({
+        ...readRecord(raw),
+        key: taxpayerKey(raw),
+        revised: isRevisedStatus(pick(raw, "filing_status", "filingStatus")),
+      }))
+      .sort(
+        (a, b) =>
+          fyStart(a.fy) - fyStart(b.fy) ||
+          a.name.localeCompare(b.name) ||
+          Number(a.revised) - Number(b.revised) ||
+          String(a.acknowledgementNumber || "").localeCompare(String(b.acknowledgementNumber || ""))
+      );
+
+  const familyTotals = (rows) =>
+    rows.reduce(
+      (t, r) => ({
+        gross: t.gross + r.grossIncome,
+        tax: t.tax + r.taxPayable,
+        tds: t.tds + r.tdsClaimed,
+        refund: t.refund + r.expectedRefund,
+      }),
+      { gross: 0, tax: 0, tds: 0, refund: 0 }
+    );
+
+  const familyRanges = (rows) => {
+    const sorted = [...rows].sort((a, b) => fyStart(a.fy) - fyStart(b.fy));
+    const first = sorted[0];
+    const last = sorted[sorted.length - 1];
+    return {
+      fyRange: `FY ${first.fy} to FY ${last.fy}`,
+      ayRange: `A.Y. ${first.ay} to ${last.ay}`,
+      fyShort: `${first.fy} to ${last.fy}`,
+    };
+  };
+
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+  const drawFamilyOverview = (doc, totals) => {
+    drawHeading(doc, "Overview");
+    drawTable(doc, {
+      columns: [{ w: 0.7 }, { w: 0.3, align: "right" }],
+      header: ["Particulars", "Amount (Rs.)"],
+      rows: [
+        { cells: ["Total Gross Income", inr(totals.gross)] },
+        { cells: ["Total Tax Payable", inr(totals.tax)] },
+        { cells: ["Total TDS Claimed", inr(totals.tds)] },
+        {
+          cells: ["Total Expected Refund (TDS claimed less tax payable)", inr(totals.refund)],
+          bold: true,
+          topRule: true,
+          colColors: { 1: C.teal },
+        },
+      ],
+      padY: 5,
+    });
+    drawNote(
+      doc,
+      '"Expected refund" is the amount by which TDS claimed exceeds tax payable. It is a computed figure and not the amount actually received.'
+    );
+  };
+
+  // Yearly records table. `withTaxpayer` adds the taxpayer + PAN columns (year report).
+  const drawFamilyRecordsTable = (doc, rows, { withTaxpayer = false } = {}) => {
+    const totals = familyTotals(rows);
+    const money = { align: "right" };
+    const columns = withTaxpayer
+      ? [
+          { w: 0.15 }, { w: 0.11 }, { w: 0.17 }, { w: 0.07 }, { w: 0.08 },
+          { w: 0.12, ...money }, { w: 0.1, ...money }, { w: 0.1, ...money }, { w: 0.1, ...money },
+        ]
+      : [
+          { w: 0.07 }, { w: 0.07 }, { w: 0.17 }, { w: 0.08 }, { w: 0.08 },
+          { w: 0.13, ...money }, { w: 0.12, ...money }, { w: 0.12, ...money }, { w: 0.16, ...money },
+        ];
+
+    const lead = withTaxpayer ? ["Taxpayer", "PAN"] : ["FY", "AY"];
+    const header = [
+      ...lead,
+      "Acknowledgement No.",
+      "ITR Form",
+      "Status",
+      "Gross Income",
+      "Tax Payable",
+      "TDS Claimed",
+      "Expected Refund",
+    ];
+
+    const body = rows.map((r) => ({
+      cells: [
+        ...(withTaxpayer ? [r.name, r.pan === "-" ? DASH : r.pan] : [r.fy, r.ay]),
+        r.acknowledgementNumber || DASH,
+        r.formType || DASH,
+        r.filingStatus || DASH,
+        inr(r.grossIncome),
+        inr(r.taxPayable),
+        inr(r.tdsClaimed),
+        inr(r.expectedRefund),
+      ],
+      colColors: { 8: C.teal },
+    }));
+
+    body.push({
+      cells: [
+        "Total", "", "", "", "",
+        inr(totals.gross), inr(totals.tax), inr(totals.tds), inr(totals.refund),
+      ],
+      bold: true,
+      topRule: true,
+      fill: C.greyBg,
+      colColors: { 8: C.teal },
+    });
+
+    drawTable(doc, { columns, header, rows: body, padY: 5.2 });
+  };
+
+  const groupByTaxpayer = (rows) => {
+    const groups = new Map();
+    rows.forEach((r) => {
+      if (!groups.has(r.key)) groups.set(r.key, []);
+      groups.get(r.key).push(r);
+    });
+    return [...groups.values()].sort((a, b) => a[0].name.localeCompare(b[0].name));
+  };
+
+  // 1) OVERALL REPORT --------------------------------------------------------
+  const renderDoshiOverallReport = (doc, rawRecords) => {
+    const rows = readFamilyRows(rawRecords);
+    const { fyRange, ayRange } = familyRanges(rows);
+    const members = groupByTaxpayer(rows);
+
+    doc.y = PAGE.top;
+    drawTitle(doc, FAMILY_TITLE);
+    drawFamilyOverview(doc, familyTotals(rows));
+
+    drawHeading(
+      doc,
+      "Summary by Family Member",
+      "Returns on record, income, tax payable, TDS claimed and expected refund for each family member."
+    );
+
+    const memberTotals = familyTotals(rows);
+    drawTable(doc, {
+      columns: [
+        { w: 0.17 }, { w: 0.13 }, { w: 0.08, align: "right" }, { w: 0.17 },
+        { w: 0.12, align: "right" }, { w: 0.11, align: "right" },
+        { w: 0.11, align: "right" }, { w: 0.11, align: "right" },
+      ],
+      header: ["Taxpayer", "PAN", "Returns", "Years Covered", "Gross Income", "Tax Payable", "TDS Claimed", "Expected Refund"],
+      rows: [
+        ...members.map((group) => {
+          const t = familyTotals(group);
+          const yr = familyRanges(group);
+          return {
+            cells: [
+              group[0].name,
+              group[0].pan === "-" ? DASH : group[0].pan,
+              String(group.length),
+              yr.fyShort,
+              inr(t.gross), inr(t.tax), inr(t.tds), inr(t.refund),
+            ],
+            colColors: { 7: C.teal },
+          };
+        }),
+        {
+          cells: [
+            "Total", "", String(rows.length), "",
+            inr(memberTotals.gross), inr(memberTotals.tax), inr(memberTotals.tds), inr(memberTotals.refund),
+          ],
+          bold: true,
+          topRule: true,
+          fill: C.greyBg,
+          colColors: { 7: C.teal },
+        },
+      ],
+      padY: 5.5,
+    });
+
+    members.forEach((group) => {
+      const name = group[0].name;
+      const pan = group[0].pan === "-" ? "" : ` (PAN ${group[0].pan})`;
+      drawHeading(
+        doc,
+        `Yearly ITR Records - ${name}`,
+        `One record per return filed by ${name}${pan}. ${plural(group.length, "return")}; a revised return is shown on its own row.`
+      );
+      drawFamilyRecordsTable(doc, group);
+    });
+
+    drawNote(
+      doc,
+      "Expected refund = TDS claimed less tax payable; a bracketed figure indicates tax payable. This report covers all saved Doshi Family records."
+    );
+
+    stampPageFurniture(
+      doc,
+      FAMILY_NAME,
+      () => `All Members | ${fyRange} (${ayRange})`,
+      FAMILY_NAME
+    );
+  };
+
+  // 2) MEMBER REPORT ---------------------------------------------------------
+  const renderDoshiMemberReport = (doc, rawRecords) => {
+    const rows = readFamilyRows(rawRecords);
+    const first = rows[0];
+    const { fyRange, ayRange, fyShort } = familyRanges(rows);
+    const pan = first.pan === "-" ? "" : first.pan;
+    const revisedCount = rows.filter((r) => r.revised).length;
+    const filedCount = rows.length - revisedCount;
+
+    doc.y = PAGE.top;
+    drawTitle(doc, FAMILY_TITLE);
+    drawDetailsTable(doc, [
+      ["Assessee", first.name, "PAN", pan || DASH],
+      ["Financial Years", fyShort, "Filed / Revised", `${filedCount} / ${revisedCount}`],
+    ]);
+
+    drawFamilyOverview(doc, familyTotals(rows));
+
+    drawHeading(
+      doc,
+      "Yearly ITR Records",
+      `Gross income, tax payable, TDS claimed and expected refund for each return filed by ${first.name}.`
+    );
+    drawFamilyRecordsTable(doc, rows);
+    drawNote(
+      doc,
+      "Returns are listed in financial year order. Where a year has an original and a revised return, both rows are shown (see Status). Expected refund = TDS claimed less tax payable; a bracketed figure indicates tax payable."
+    );
+
+    drawHeading(
+      doc,
+      "Assessments - Income Tax Department",
+      `Intimation / assessment details issued by the Income Tax Department for each return filed by ${first.name}.`
+    );
+
+    const assessed = rows.filter((r) => r.assessed.recorded);
+    if (!assessed.length) {
+      drawNote(doc, `Assessment details are not recorded for any of the ${rows.length} returns.`);
+    } else {
+      const sum = (fn) => assessed.reduce((t, r) => t + fn(r), 0);
+      drawTable(doc, {
+        columns: [
+          { w: 0.09 }, { w: 0.11, align: "right" }, { w: 0.14, align: "right" },
+          { w: 0.15, align: "right" }, { w: 0.13, align: "right" }, { w: 0.13, align: "right" },
+          { w: 0.11, align: "right" }, { w: 0.14, align: "right" },
+        ],
+        header: ["FY", "Order Type", "Date of Order", "Assessed Income", "Assessed Tax", "TDS Credit", "Interest", "Net Refund"],
+        rows: [
+          ...assessed.map((r) => ({
+            cells: [
+              r.fy,
+              shortOrderType(r.assessed.orderType),
+              dmy(r.assessed.orderDate),
+              inr(r.assessed.income),
+              inr(r.assessed.tax),
+              inr(r.assessed.tdsCredit),
+              inr(r.assessed.interest),
+              inr(r.assessed.netRefund),
+            ],
+            colColors: { 7: C.teal },
+          })),
+          {
+            cells: [
+              "Total", "", "",
+              inr(sum((r) => r.assessed.income)),
+              inr(sum((r) => r.assessed.tax)),
+              inr(sum((r) => r.assessed.tdsCredit)),
+              inr(sum((r) => r.assessed.interest)),
+              inr(sum((r) => r.assessed.netRefund)),
+            ],
+            bold: true,
+            topRule: true,
+            fill: C.greyBg,
+            colColors: { 7: C.teal },
+          },
+        ],
+        fontSize: 7.6,
+        padY: 7,
+      });
+      drawNote(
+        doc,
+        `Assessment details recorded for ${assessed.length} of ${rows.length} returns. Net Refund = refund before interest + interest.`
+      );
+    }
+
+    stampPageFurniture(
+      doc,
+      `${first.name}${pan ? ` (PAN ${pan})` : ""}`,
+      () => `All Records | ${fyRange} (${ayRange})`,
+      FAMILY_NAME
+    );
+  };
+
+  // 3) YEAR REPORT -----------------------------------------------------------
+  const renderDoshiYearReport = (doc, rawRecords) => {
+    const rows = readFamilyRows(rawRecords);
+    const { fy, ay } = rows[0];
+
+    doc.y = PAGE.top;
+    drawTitle(doc, FAMILY_TITLE);
+    drawDetailsTable(doc, [["Financial Year", fy, "Assessment Year", ay]]);
+    drawFamilyOverview(doc, familyTotals(rows));
+
+    drawHeading(
+      doc,
+      `Taxpayer ITR Records - FY ${fy}`,
+      `Gross income, tax payable, TDS claimed and expected refund for each return filed for FY ${fy} by the ${FAMILY_NAME}.`
+    );
+    drawFamilyRecordsTable(doc, rows, { withTaxpayer: true });
+    drawNote(
+      doc,
+      `One record per taxpayer for FY ${fy} (A.Y. ${ay}). Expected refund = TDS claimed less tax payable; a bracketed figure indicates tax payable. Where a taxpayer has both an original and a revised return for the year, both rows are shown.`
+    );
+
+    stampPageFurniture(
+      doc,
+      FAMILY_NAME,
+      () => `Financial Year ${fy} (A.Y. ${ay})`,
+      FAMILY_NAME
+    );
+  };
+
+  // 4) INDIVIDUAL RETURN (one page per return of that member + year) ---------
+  const renderDoshiReturnReport = (doc, rawRecords) => {
+    const rows = readFamilyRows(rawRecords);
+
+    rows.forEach((rec, index) => {
+      if (index > 0) doc.addPage();
+      doc.y = PAGE.top;
+      const a = rec.assessed;
+
+      drawTitle(doc, "Income Tax Computation");
+      drawDetailsTable(doc, [
+        ["Assessee", rec.name, "PAN", rec.pan === "-" ? DASH : rec.pan],
+        ["Financial Year", rec.fy, "Assessment Year", rec.ay],
+        ["Acknowledgement No.", rec.acknowledgementNumber || DASH, "Filing Status", rec.filingStatus || DASH],
+        ["ITR Filing Date", dmy(rec.filingDate), "Assessment Order", a.recorded ? a.orderType || "Recorded" : "Not recorded"],
+      ]);
+
+      drawHeading(doc, `ITR Filed by ${rec.name}`);
+      drawTable(doc, {
+        columns: [{ w: 0.7 }, { w: 0.3, align: "right" }],
+        header: ["Particulars", "Rs."],
+        rows: [
+          { cells: ["Gross Income", inr(rec.grossIncome)], bold: true },
+          { cells: ["Tax Payable", inr(rec.taxPayable)], bold: true },
+          { cells: ["Less: Tax Deducted at Source (TDS claimed)", `(${grouped(rec.tdsClaimed)})`] },
+          {
+            cells: ["Refund", inr(rec.expectedRefund)],
+            bold: true,
+            topRule: true,
+            fill: C.greyBg,
+            color: C.teal,
+          },
+        ],
+        padY: 5,
+      });
+      drawNote(doc, "Refund = TDS claimed less tax payable; a bracketed figure would indicate tax payable.");
+
+      drawHeading(doc, "ITR Filed vs Assessed by Income Tax Department");
+      if (a.recorded) {
+        drawTable(doc, {
+          columns: [{ w: 0.4 }, { w: 0.2, align: "right" }, { w: 0.2, align: "right" }, { w: 0.2, align: "right" }],
+          header: ["Particulars", "ITR Filed", "Assessed", "Difference"],
+          rows: comparisonRows(rec).map((row, i, all) =>
+            i === all.length - 1
+              ? { ...row, colColors: { 1: C.teal, 2: C.teal, 3: C.teal } }
+              : row
+          ),
+          padY: 5,
+        });
+      } else {
+        drawNote(doc, `Assessment (intimation) details are not recorded for A.Y. ${rec.ay}.`);
+      }
+    });
+
+    const { fy, ay, name } = rows[0];
+    stampPageFurniture(
+      doc,
+      name,
+      () => `Financial Year ${fy} (A.Y. ${ay})`,
+      FAMILY_NAME
+    );
+  };
+
   return {
     createReportDocument,
     renderSummaryReport,
     renderComputationReport,
     renderRecordReport,
     renderTaxpayerSummaryReport,
+    renderDoshiOverallReport,
+    renderDoshiMemberReport,
+    renderDoshiYearReport,
+    renderDoshiReturnReport,
   };
 })();
 
@@ -1347,4 +1754,9 @@ module.exports = {
   renderComputationReport,
   renderRecordReport,
   renderTaxpayerSummaryReport,
+  renderDoshiOverallReport,
+  renderDoshiMemberReport,
+  renderDoshiYearReport,
+  renderDoshiReturnReport,
+  taxpayerKey,
 };

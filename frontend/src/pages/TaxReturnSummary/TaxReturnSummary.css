@@ -4361,3 +4361,4 @@
 .trs-report-download-copy small { color: #9a7a32; font-size: 9px; font-weight: 700; }
 .trs-report-download-card .trs-primary-btn { flex: 0 0 auto; align-self: center; white-space: nowrap; }
 @media (max-width: 760px) { .trs-report-download-grid { grid-template-columns: 1fr; } .trs-report-download-card { flex-wrap: wrap; } .trs-report-download-card .trs-primary-btn { margin-left: 50px; } }
+.trs-report-member-filter { display: block; max-width: 380px; margin: 0 0 14px; }
