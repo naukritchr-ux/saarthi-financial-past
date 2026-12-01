@@ -966,24 +966,44 @@ const {
         `Intimation recorded for ${assessedRecords.length} of ${records.length} years (${recordedList}).${missingText} Net Refund = refund before interest + interest.`
       );
 
-      [...assessedRecords].reverse().forEach((r) => {
-        drawHeading(doc, `ITR Filed vs Assessed - FY ${r.fy}`);
-        drawTable(doc, {
-          columns: [{ w: 0.31 }, { w: 0.23, align: "right" }, { w: 0.23, align: "right" }, { w: 0.23, align: "right" }],
-          header: [
-            "Particulars",
-            `ITR Filed by\n${COMPANY_PROFILE.name}`,
-            "Assessed by\nIncome Tax Department",
-            "Difference",
-          ],
-          rows: comparisonRows(r).map((row, i, all) =>
-            i === all.length - 1 ? { ...row, colColors: { 1: C.teal, 2: C.teal, 3: C.teal } } : row
-          ),
-          padY: 7,
-          headerPadY: 9,
-        });
-        drawNote(doc, differenceNote(r));
+      // One single table: totals of ITR filed vs totals assessed, taken over
+      // the same years (those that have an Income Tax Department intimation).
+      const sumOf = (pickFn) => assessedRecords.reduce((t, r) => t + pickFn(r), 0);
+      const totalsRec = {
+        grossIncome: sumOf((r) => r.grossIncome),
+        taxPayable: sumOf((r) => r.taxPayable),
+        tdsClaimed: sumOf((r) => r.tdsClaimed),
+        expectedRefund: sumOf((r) => r.expectedRefund),
+        assessed: {
+          income: sumOf((r) => r.assessed.income),
+          tax: sumOf((r) => r.assessed.tax),
+          tdsCredit: sumOf((r) => r.assessed.tdsCredit),
+          refundBeforeInterest: sumOf((r) => r.assessed.refundBeforeInterest),
+          interest: sumOf((r) => r.assessed.interest),
+          netRefund: sumOf((r) => r.assessed.netRefund),
+        },
+      };
+
+      drawHeading(
+        doc,
+        "ITR Filed vs Assessed - Totals",
+        `Totals for the ${assessedRecords.length} year${assessedRecords.length === 1 ? "" : "s"} with an Income Tax Department intimation (${recordedList}).`
+      );
+      drawTable(doc, {
+        columns: [{ w: 0.31 }, { w: 0.23, align: "right" }, { w: 0.23, align: "right" }, { w: 0.23, align: "right" }],
+        header: [
+          "Particulars",
+          `ITR Filed by\n${COMPANY_PROFILE.name}`,
+          "Assessed by\nIncome Tax Department",
+          "Difference",
+        ],
+        rows: comparisonRows(totalsRec).map((row, i, all) =>
+          i === all.length - 1 ? { ...row, colColors: { 1: C.teal, 2: C.teal, 3: C.teal } } : row
+        ),
+        padY: 7,
+        headerPadY: 9,
       });
+      drawNote(doc, differenceNote(totalsRec));
     }
 
     const fyRange = `FY ${first.fy} to FY ${last.fy} (A.Y. ${first.ay} to ${last.ay})`;
