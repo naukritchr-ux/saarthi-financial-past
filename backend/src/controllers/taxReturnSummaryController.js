@@ -858,7 +858,7 @@ const {
   createReportDocument,
   renderSummaryReport,
   renderComputationReport,
-} = require("../reports/talentCornerReports");
+} = require("../reports/taxReturnSummaryReports");
 
 const buildTalentCornerSummaryPdf = async (req, res) => {
   try {
