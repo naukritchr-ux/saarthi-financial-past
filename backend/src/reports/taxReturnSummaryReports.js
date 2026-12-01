@@ -430,6 +430,8 @@ const {
   createReportDocument,
   renderSummaryReport,
   renderComputationReport,
+  renderRecordReport,
+  renderTaxpayerSummaryReport,
 } = (() => {
   const PDFDocument = require("pdfkit");
 
@@ -500,18 +502,28 @@ const {
     return /143\s*\(\s*1\s*\)/.test(text) ? "143(1)" : text;
   };
 
+  // Talent Corner records keep the company profile rows in the reports.
+  const isTalentCornerRecord = (raw) =>
+    /talent\s*corner/i.test(String(pick(raw, "data_category", "dataCategory") || "")) ||
+    /talent\s*corner/i.test(String(pick(raw, "name", "taxpayer_name") || ""));
+
   // ---- record reader (database row -> report shape) ---------------------
   const readRecord = (r) => {
-    const grossIncome = rnum(r, "gross_income");
-    const taxPayable = rnum(r, "tax_payable");
-    const tdsClaimed = rnum(r, "tds_claim");
+    const grossIncome = rnum(r, "gross_income", "grossIncome");
+    const taxPayable = rnum(r, "tax_payable", "taxPayable");
+    const tdsClaimed = rnum(r, "tds_claim", "tdsClaim");
     const assessed = {
-      orderType: pick(r, "order_type"),
-      orderDate: pick(r, "date_of_order"),
-      income: rnum(r, "income_assessment", "total_assessed_income"),
-      tax: rnum(r, "income_tax", "total_assessed_tax_payable"),
-      tdsCredit: rnum(r, "tds_credit"),
-      refundBeforeInterest: rnum(r, "refund_amount", "refund_amount_before_interest"),
+      orderType: pick(r, "order_type", "orderType"),
+      orderDate: pick(r, "date_of_order", "dateOfOrder"),
+      income: rnum(r, "income_assessment", "total_assessed_income", "totalAssessedIncome"),
+      tax: rnum(r, "income_tax", "total_assessed_tax_payable", "totalAssessedTaxPayable"),
+      tdsCredit: rnum(r, "tds_credit", "tdsCredit"),
+      refundBeforeInterest: rnum(
+        r,
+        "refund_amount",
+        "refund_amount_before_interest",
+        "refundAmountBeforeInterest"
+      ),
       interest: rnum(r, "interest"),
     };
     assessed.netRefund = assessed.refundBeforeInterest + assessed.interest;
@@ -527,10 +539,12 @@ const {
     return {
       name: pick(r, "name", "taxpayer_name") || COMPANY_PROFILE.name,
       pan: pick(r, "pan") || "-",
-      fy: pick(r, "financial_year") || "-",
-      ay: pick(r, "assessment_year") || "-",
-      filingDate: pick(r, "itr_filing_date", "filing_date"),
-      filingStatus: pick(r, "filing_status"),
+      fy: pick(r, "financial_year", "financialYear") || "-",
+      ay: pick(r, "assessment_year", "assessmentYear") || "-",
+      filingDate: pick(r, "itr_filing_date", "itrFilingDate", "filing_date"),
+      filingStatus: pick(r, "filing_status", "filingStatus"),
+      formType: pick(r, "form_type", "formType"),
+      acknowledgementNumber: pick(r, "acknowledgement_number", "acknowledgementNumber"),
       grossIncome,
       taxPayable,
       tdsClaimed,
@@ -562,7 +576,12 @@ const {
   const contentWidth = (doc) => doc.page.width - PAGE.margin * 2;
 
   // Header bar + footer on every buffered page.
-  const stampPageFurniture = (doc, headerLeft, headerRightForPage) => {
+  const stampPageFurniture = (
+    doc,
+    headerLeft,
+    headerRightForPage,
+    preparedFor = COMPANY_PROFILE.name
+  ) => {
     const range = doc.bufferedPageRange();
     const total = range.count;
 
@@ -575,7 +594,7 @@ const {
       doc.save();
       doc.rect(0, 0, width, 26).fill(C.slate);
       doc.fillColor(C.ink).font("Helvetica").fontSize(8);
-      doc.text(headerLeft, PAGE.margin, 9, {
+      doc.text(typeof headerLeft === "function" ? headerLeft(i) : headerLeft, PAGE.margin, 9, {
         width: width / 2 - PAGE.margin,
         lineBreak: false,
       });
@@ -593,7 +612,7 @@ const {
         .stroke();
       doc.fillColor(C.muted).font("Helvetica").fontSize(7.5);
       doc.text(
-        `Confidential - prepared for ${COMPANY_PROFILE.name}  |  Source: saved Tax Return Summary records`,
+        `Confidential - prepared for ${preparedFor}  |  Source: saved Tax Return Summary records`,
         PAGE.margin,
         height - 30,
         { width: width - PAGE.margin * 2 - 80, lineBreak: false }
@@ -819,7 +838,11 @@ const {
   };
 
   // ---- 1) TAX RETURN SUMMARY REPORT -------------------------------------
-  const renderSummaryReport = (doc, rawRecords) => {
+  // Draws the summary pages for ONE taxpayer. Options:
+  //   holderName     - name used in sub-headings (default: Talent Corner)
+  //   companyProfile - show Talent Corner status / incorporation / GST rows
+  const drawSummarySections = (doc, rawRecords, options = {}) => {
+    const { holderName = COMPANY_PROFILE.name, companyProfile = true } = options;
     const records = rawRecords
       .map(readRecord)
       .sort((a, b) => fyStart(a.fy) - fyStart(b.fy));
@@ -841,11 +864,24 @@ const {
     doc.y = PAGE.top;
     drawTitle(doc, "Tax Return Summary Report");
 
-    drawDetailsTable(doc, [
-      ["Assessee", String(first.name).toUpperCase(), "PAN/GIR", first.pan],
-      ["Status", COMPANY_PROFILE.status, "Date of Incorporation", COMPANY_PROFILE.dateOfIncorporation],
-      ["Nature of Business", COMPANY_PROFILE.natureOfBusiness, "GST No.", COMPANY_PROFILE.gstNo],
-    ]);
+    drawDetailsTable(
+      doc,
+      companyProfile
+        ? [
+            ["Assessee", String(first.name).toUpperCase(), "PAN/GIR", String(first.pan)],
+            ["Status", COMPANY_PROFILE.status, "Date of Incorporation", COMPANY_PROFILE.dateOfIncorporation],
+            ["Nature of Business", COMPANY_PROFILE.natureOfBusiness, "GST No.", COMPANY_PROFILE.gstNo],
+          ]
+        : [
+            ["Assessee", String(first.name).toUpperCase(), "PAN/GIR", String(first.pan)],
+            [
+              "Financial Years",
+              `${first.fy} to ${last.fy}`,
+              "Return Records",
+              String(records.length),
+            ],
+          ]
+    );
 
     drawHeading(doc, "Overview");
     drawTable(doc, {
@@ -872,7 +908,7 @@ const {
     drawHeading(
       doc,
       "Yearly ITR Records",
-      `Gross income, tax payable, TDS claimed and expected refund for each return filed by ${COMPANY_PROFILE.name}.`
+      `Gross income, tax payable, TDS claimed and expected refund for each return filed by ${holderName}.`
     );
     drawTable(doc, {
       columns: [
@@ -913,7 +949,7 @@ const {
     drawHeading(
       doc,
       "Assessments - Income Tax Department",
-      `Intimation / assessment details issued by the Income Tax Department for each return filed by ${COMPANY_PROFILE.name}.`
+      `Intimation / assessment details issued by the Income Tax Department for each return filed by ${holderName}.`
     );
 
     if (!assessedRecords.length) {
@@ -1011,7 +1047,7 @@ const {
         columns: [{ w: 0.31 }, { w: 0.23, align: "right" }, { w: 0.23, align: "right" }, { w: 0.23, align: "right" }],
         header: [
           "Particulars",
-          `ITR Filed by\n${COMPANY_PROFILE.name}`,
+          `ITR Filed by\n${holderName}`,
           "Assessed by\nIncome Tax Department",
           "Difference",
         ],
@@ -1024,12 +1060,76 @@ const {
       drawNote(doc, differenceNote(totalsRec));
     }
 
-    const fyRange = `FY ${first.fy} to FY ${last.fy} (A.Y. ${first.ay} to ${last.ay})`;
+    return {
+      fyRange: `FY ${first.fy} to FY ${last.fy} (A.Y. ${first.ay} to ${last.ay})`,
+    };
+  };
+
+  // Talent Corner summary (unchanged output).
+  const renderSummaryReport = (doc, rawRecords) => {
+    const { fyRange } = drawSummarySections(doc, rawRecords);
     stampPageFurniture(doc, COMPANY_PROFILE.name, () => `All Records | ${fyRange}`);
   };
 
+  // Summary for the records of one or more taxpayers (taxpayer records page).
+  // Every taxpayer gets its own section, starting on a new page.
+  const renderTaxpayerSummaryReport = (doc, rawRecords) => {
+    const groups = new Map();
+    rawRecords.forEach((raw) => {
+      const key = taxpayerKey(raw);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(raw);
+    });
+
+    const sections = [...groups.values()].sort((a, b) =>
+      String(pick(a[0], "name", "taxpayer_name") || "").localeCompare(
+        String(pick(b[0], "name", "taxpayer_name") || "")
+      )
+    );
+
+    const pageInfo = []; // { startPage, name, fyRange }
+    sections.forEach((group, index) => {
+      if (index > 0) doc.addPage();
+      const startPage = doc.bufferedPageRange().count - 1;
+      const isTalentCorner = isTalentCornerRecord(group[0]);
+      const name = isTalentCorner
+        ? COMPANY_PROFILE.name
+        : String(pick(group[0], "name", "taxpayer_name") || "Taxpayer");
+
+      const { fyRange } = drawSummarySections(doc, group, {
+        holderName: name,
+        companyProfile: isTalentCorner,
+      });
+      pageInfo.push({ startPage, name, fyRange });
+    });
+
+    const infoForPage = (i) => {
+      let current = pageInfo[0];
+      pageInfo.forEach((entry) => {
+        if (entry.startPage <= i) current = entry;
+      });
+      return current;
+    };
+
+    stampPageFurniture(
+      doc,
+      (i) => infoForPage(i).name,
+      (i) => `All Records | ${infoForPage(i).fyRange}`,
+      pageInfo.length === 1 ? pageInfo[0].name : "the listed taxpayers"
+    );
+  };
+
   // ---- 2) INCOME TAX COMPUTATION (one page per record) ------------------
-  const renderComputationReport = (doc, rawRecords) => {
+  // options (all optional; defaults give the Talent Corner layout):
+  //   companyProfile  - show the Talent Corner status / incorporation / GST rows
+  //   filedByLabel    - heading above the "ITR Filed" table
+  //   showFilingRow   - add ITR form type + acknowledgement number row
+  const renderComputationReport = (doc, rawRecords, options = {}) => {
+    const {
+      companyProfile = true,
+      filedByLabel = "ITR Filed by TCHR",
+      showFilingRow = false,
+    } = options;
     const records = rawRecords.map(readRecord);
     const headerByPage = {};
 
@@ -1043,18 +1143,35 @@ const {
 
       const a = rec.assessed;
       const detailRows = [
-        ["Assessee", String(rec.name).toUpperCase(), "PAN/GIR", rec.pan],
+        ["Assessee", String(rec.name).toUpperCase(), "PAN/GIR", String(rec.pan)],
         ["Previous Year", previousYearRange(rec.fy), "Assessment Year", String(rec.ay)],
-        ["Status", COMPANY_PROFILE.status, "Date of Incorporation", COMPANY_PROFILE.dateOfIncorporation],
-        ["Nature of Business", COMPANY_PROFILE.natureOfBusiness, "GST No.", COMPANY_PROFILE.gstNo],
-        ["ITR Filing Date", dmy(rec.filingDate), "Filing Status", rec.filingStatus || "-"],
       ];
+      if (companyProfile) {
+        detailRows.push(
+          ["Status", COMPANY_PROFILE.status, "Date of Incorporation", COMPANY_PROFILE.dateOfIncorporation],
+          ["Nature of Business", COMPANY_PROFILE.natureOfBusiness, "GST No.", COMPANY_PROFILE.gstNo]
+        );
+      }
+      detailRows.push([
+        "ITR Filing Date",
+        dmy(rec.filingDate),
+        "Filing Status",
+        String(rec.filingStatus || "-"),
+      ]);
+      if (showFilingRow) {
+        detailRows.push([
+          "ITR Form Type",
+          String(rec.formType || "-"),
+          "Acknowledgement No.",
+          String(rec.acknowledgementNumber || "-"),
+        ]);
+      }
       if (a.recorded) {
         detailRows.push(["Assessment Order", a.orderType || "-", "Date of Order", dmy(a.orderDate)]);
       }
       drawDetailsTable(doc, detailRows);
 
-      drawHeading(doc, "ITR Filed by TCHR");
+      drawHeading(doc, filedByLabel);
       drawTable(doc, {
         columns: [{ w: 0.7 }, { w: 0.3, align: "right" }],
         header: ["Particulars", "Rs."],
@@ -1099,11 +1216,128 @@ const {
     });
   };
 
-  return { createReportDocument, renderSummaryReport, renderComputationReport };
+  // ---- 3) SINGLE RECORD REPORT (taxpayer record page) --------------------
+  // Same "Income Tax Computation" layout as the Talent Corner report, for one
+  // saved record. Talent Corner rows keep the company profile; other
+  // taxpayers (e.g. Doshi Family members) show only their own details.
+  const renderRecordReport = (doc, rawRecord) => {
+    const isTalentCorner = isTalentCornerRecord(rawRecord);
+    const rec = readRecord(rawRecord);
+
+    renderComputationReport(doc, [rawRecord], {
+      companyProfile: isTalentCorner,
+      filedByLabel: isTalentCorner ? "ITR Filed by TCHR" : "ITR Filed",
+      showFilingRow: true,
+    });
+
+    return { holderName: rec.name, fy: rec.fy, isTalentCorner };
+  };
+
+  return {
+    createReportDocument,
+    renderSummaryReport,
+    renderComputationReport,
+    renderRecordReport,
+    renderTaxpayerSummaryReport,
+  };
 })();
 
 
+// POST /api/tax-return-summary/reports/record.pdf
+// Body: { record } - the saved taxpayer record shown on the record page.
+const generateRecordPdf = (req, res) => {
+  try {
+    const record = req.body?.record;
+
+    if (!record || typeof record !== "object") {
+      return res.status(400).json({
+        success: false,
+        message: "A saved record is required to generate the PDF.",
+      });
+    }
+
+    const safe = (value) =>
+      String(value || "")
+        .trim()
+        .replace(/[^a-zA-Z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "");
+
+    const taxpayer = safe(record.name || record.taxpayer_name) || "Taxpayer";
+    const fy = safe(record.financialYear || record.financial_year);
+    const filename = `Tax_Return_Summary_${taxpayer}${fy ? `_FY_${fy}` : ""}.pdf`;
+
+    const doc = createReportDocument(res, filename);
+    renderRecordReport(doc, record);
+    doc.end();
+  } catch (error) {
+    console.error("Record PDF error:", error);
+
+    if (!res.headersSent) {
+      res.removeHeader("Content-Disposition");
+      res.setHeader("Content-Type", "application/json");
+      return res.status(500).json({
+        success: false,
+        message: "Unable to generate the record PDF.",
+        error: error.message,
+      });
+    }
+
+    res.end();
+  }
+};
+
+// POST /api/tax-return-summary/reports/taxpayer-summary.pdf
+// Body: { records, category } - the records shown on the taxpayer records page.
+// Produces the "Tax Return Summary Report" format (overview, yearly records,
+// assessments, filed vs assessed), one section per taxpayer.
+const generateTaxpayerSummaryPdf = (req, res) => {
+  try {
+    const records = req.body?.records;
+    const category = req.body?.category || "";
+
+    if (!Array.isArray(records) || !records.length) {
+      return res.status(400).json({
+        success: false,
+        message: "There are no records available to export.",
+      });
+    }
+
+    const safe = (value) =>
+      String(value || "")
+        .trim()
+        .replace(/[^a-zA-Z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "");
+
+    const keys = new Set(records.map(taxpayerKey));
+    const label =
+      keys.size === 1
+        ? safe(records[0].name || records[0].taxpayer_name) || "Taxpayer"
+        : safe(category) || "All_Taxpayers";
+    const filename = `Tax_Return_Summary_Report_${label}.pdf`;
+
+    const doc = createReportDocument(res, filename);
+    renderTaxpayerSummaryReport(doc, records);
+    doc.end();
+  } catch (error) {
+    console.error("Taxpayer summary PDF error:", error);
+
+    if (!res.headersSent) {
+      res.removeHeader("Content-Disposition");
+      res.setHeader("Content-Type", "application/json");
+      return res.status(500).json({
+        success: false,
+        message: "Unable to generate the taxpayer summary PDF.",
+        error: error.message,
+      });
+    }
+
+    res.end();
+  }
+};
+
 module.exports = {
+  generateTaxpayerSummaryPdf,
+  generateRecordPdf,
   buildRecordReport,
   buildRecordsListReport,
   printRecordReport,
@@ -1111,4 +1345,6 @@ module.exports = {
   createReportDocument,
   renderSummaryReport,
   renderComputationReport,
+  renderRecordReport,
+  renderTaxpayerSummaryReport,
 };
