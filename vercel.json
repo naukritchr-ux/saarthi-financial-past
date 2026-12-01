@@ -1,6 +1,10 @@
-
 {
   "version": 2,
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "node_modules/pdfkit/js/**"
+    }
+  },
   "rewrites": [
     {
       "source": "/api/:path*",
@@ -12,4 +16,3 @@
     }
   ]
 }
-
