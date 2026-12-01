@@ -3268,7 +3268,8 @@ function TaxReturnSummary() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
+      // Do not revoke the URL immediately; some browsers cancel the download.
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 30000);
       showMessage("Report downloaded successfully.", "success");
     } catch (error) {
       showMessage(error.message || "Unable to download the report.", "error");

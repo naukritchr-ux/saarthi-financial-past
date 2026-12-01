@@ -413,9 +413,664 @@ const printRecordsListReport = (req, res) => {
   }
 };
 
+
+// ======================================================
+// TALENT CORNER PDF REPORTS (pdfkit, A4 portrait)
+// ------------------------------------------------------
+//   createReportDocument   -> starts the PDF response
+//   renderSummaryReport    -> "Tax Return Summary Report"
+//   renderComputationReport-> "Income Tax Computation"
+//
+// Used by buildTalentCornerSummaryPdf / buildTalentCornerComputationPdf
+// in taxReturnSummaryController.js. Everything is driven by rows read
+// from the tax_return_summary table.
+// ======================================================
+
+const {
+  createReportDocument,
+  renderSummaryReport,
+  renderComputationReport,
+} = (() => {
+  const PDFDocument = require("pdfkit");
+
+  const COMPANY_PROFILE = {
+    name: "Talent Corner HR Services Pvt. Ltd.",
+    status: "Domestic Company - Public, Not Substantially Interested; Resident",
+    dateOfIncorporation: "26/04/2007",
+    natureOfBusiness: "Recruitment Agent",
+    gstNo: "27AACCT6635P1ZP",
+  };
+
+  const C = {
+    slate: "#E3E8EE",
+    label: "#EEF3F8",
+    greyBg: "#F3F4F6",
+    grid: "#B8C0CC",
+    rule: "#B8C0CC",
+    border: "#D1D5DB",
+    ink: "#1F2937",
+    text: "#282828",
+    muted: "#6B7280",
+    teal: "#0F766E",
+    black: "#111111",
+  };
+
+  const PAGE = { margin: 40, top: 52, bottomLimit: 58 };
+
+  // ---- formatting -------------------------------------------------------
+  const toNumber = (value) => {
+    if (value === null || value === undefined || value === "") return 0;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const hasValue = (value) => value !== null && value !== undefined && value !== "";
+  const pick = (record, ...keys) => {
+    for (const key of keys) if (hasValue(record?.[key])) return record[key];
+    return null;
+  };
+  const rnum = (record, ...keys) => toNumber(pick(record, ...keys));
+
+  const grouped = (n) =>
+    Math.abs(Math.round(n)).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+  const inr = (n) => (Math.round(n) < 0 ? `(${grouped(n)})` : grouped(n));
+
+  const dmy = (value) => {
+    if (!value) return "-";
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return "-";
+    return d.toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      timeZone: "Asia/Kolkata",
+    });
+  };
+
+  const previousYearRange = (fy) => {
+    const start = parseInt(String(fy || "").slice(0, 4), 10);
+    return Number.isFinite(start)
+      ? `01/04/${start} To 31/03/${start + 1}`
+      : String(fy || "-");
+  };
+  const fyStart = (fy) => parseInt(String(fy || "").slice(0, 4), 10) || 0;
+
+  const shortOrderType = (value) => {
+    const text = String(value || "").trim();
+    if (!text) return "-";
+    return /143\s*\(\s*1\s*\)/.test(text) ? "143(1)" : text;
+  };
+
+  // ---- record reader (database row -> report shape) ---------------------
+  const readRecord = (r) => {
+    const grossIncome = rnum(r, "gross_income");
+    const taxPayable = rnum(r, "tax_payable");
+    const tdsClaimed = rnum(r, "tds_claim");
+    const assessed = {
+      orderType: pick(r, "order_type"),
+      orderDate: pick(r, "date_of_order"),
+      income: rnum(r, "income_assessment", "total_assessed_income"),
+      tax: rnum(r, "income_tax", "total_assessed_tax_payable"),
+      tdsCredit: rnum(r, "tds_credit"),
+      refundBeforeInterest: rnum(r, "refund_amount", "refund_amount_before_interest"),
+      interest: rnum(r, "interest"),
+    };
+    assessed.netRefund = assessed.refundBeforeInterest + assessed.interest;
+    assessed.recorded =
+      hasValue(assessed.orderType) ||
+      hasValue(assessed.orderDate) ||
+      assessed.income !== 0 ||
+      assessed.tax !== 0 ||
+      assessed.tdsCredit !== 0 ||
+      assessed.refundBeforeInterest !== 0 ||
+      assessed.interest !== 0;
+
+    return {
+      name: pick(r, "name", "taxpayer_name") || COMPANY_PROFILE.name,
+      pan: pick(r, "pan") || "-",
+      fy: pick(r, "financial_year") || "-",
+      ay: pick(r, "assessment_year") || "-",
+      filingDate: pick(r, "itr_filing_date", "filing_date"),
+      filingStatus: pick(r, "filing_status"),
+      grossIncome,
+      taxPayable,
+      tdsClaimed,
+      expectedRefund: tdsClaimed - taxPayable,
+      assessed,
+    };
+  };
+
+  // ---- document + page furniture ----------------------------------------
+  const createReportDocument = (res, filename) => {
+    const doc = new PDFDocument({
+      size: "A4",
+      margins: {
+        top: PAGE.top,
+        bottom: PAGE.bottomLimit,
+        left: PAGE.margin,
+        right: PAGE.margin,
+      },
+      bufferPages: true,
+      info: { Title: filename.replace(/\.pdf$/i, "").replace(/_/g, " ") },
+    });
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    doc.pipe(res);
+    return doc;
+  };
+
+  const contentWidth = (doc) => doc.page.width - PAGE.margin * 2;
+
+  // Header bar + footer on every buffered page.
+  const stampPageFurniture = (doc, headerLeft, headerRightForPage) => {
+    const range = doc.bufferedPageRange();
+    const total = range.count;
+
+    for (let i = 0; i < total; i += 1) {
+      doc.switchToPage(range.start + i);
+      const { width, height } = doc.page;
+      const savedBottom = doc.page.margins.bottom;
+      doc.page.margins.bottom = 0; // allow drawing inside the footer zone
+
+      doc.save();
+      doc.rect(0, 0, width, 26).fill(C.slate);
+      doc.fillColor(C.ink).font("Helvetica").fontSize(8);
+      doc.text(headerLeft, PAGE.margin, 9, {
+        width: width / 2 - PAGE.margin,
+        lineBreak: false,
+      });
+      doc.text(headerRightForPage(i), width / 2, 9, {
+        width: width / 2 - PAGE.margin,
+        align: "right",
+        lineBreak: false,
+      });
+
+      doc
+        .moveTo(PAGE.margin, height - 40)
+        .lineTo(width - PAGE.margin, height - 40)
+        .lineWidth(0.6)
+        .strokeColor(C.border)
+        .stroke();
+      doc.fillColor(C.muted).font("Helvetica").fontSize(7.5);
+      doc.text(
+        `Confidential - prepared for ${COMPANY_PROFILE.name}  |  Source: saved Tax Return Summary records`,
+        PAGE.margin,
+        height - 30,
+        { width: width - PAGE.margin * 2 - 80, lineBreak: false }
+      );
+      doc.text(`Page ${i + 1} of ${total}`, width - PAGE.margin - 80, height - 30, {
+        width: 80,
+        align: "right",
+        lineBreak: false,
+      });
+      doc.restore();
+
+      doc.page.margins.bottom = savedBottom;
+    }
+  };
+
+  const ensureSpace = (doc, needed) => {
+    if (doc.y + needed > doc.page.height - PAGE.bottomLimit) {
+      doc.addPage();
+      doc.y = PAGE.top;
+    }
+  };
+
+  const drawTitle = (doc, title) => {
+    const y = doc.y;
+    doc
+      .fillColor(C.ink)
+      .font("Helvetica-Bold")
+      .fontSize(24)
+      .text(title, PAGE.margin, y, { width: contentWidth(doc), align: "center" });
+    const ruleY = y + 36;
+    doc
+      .moveTo(PAGE.margin, ruleY)
+      .lineTo(doc.page.width - PAGE.margin, ruleY)
+      .lineWidth(1.2)
+      .strokeColor(C.rule)
+      .stroke();
+    doc.y = ruleY + 14;
+  };
+
+  const drawHeading = (doc, text, subtitle) => {
+    ensureSpace(doc, subtitle ? 60 : 44);
+    const y0 = doc.y;
+    doc
+      .fillColor(C.ink)
+      .font("Helvetica-Bold")
+      .fontSize(15)
+      .text(text, PAGE.margin, y0, { width: contentWidth(doc) });
+    let y = y0 + 22;
+    if (subtitle) {
+      doc
+        .fillColor(C.muted)
+        .font("Helvetica")
+        .fontSize(8)
+        .text(subtitle, PAGE.margin, y, { width: contentWidth(doc) });
+      y += 16;
+    }
+    doc.y = y;
+  };
+
+  const drawNote = (doc, text) => {
+    doc.font("Helvetica").fontSize(8);
+    const h = doc.heightOfString(text, { width: contentWidth(doc) });
+    ensureSpace(doc, h + 10);
+    const y0 = doc.y;
+    doc.fillColor(C.muted).text(text, PAGE.margin, y0 + 4, { width: contentWidth(doc) });
+    doc.y = y0 + 4 + h + 10;
+  };
+
+  // ---- table engines ----------------------------------------------------
+  const drawTable = (
+    doc,
+    { columns, header, rows, fontSize = 8, padY = 6, headerPadY = 6 }
+  ) => {
+    const x0 = PAGE.margin;
+    const total = contentWidth(doc);
+    const widths = columns.map((c) => c.w * total);
+    const padX = 7;
+
+    const measure = (cells, bold, size) => {
+      doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(size);
+      return Math.max(
+        ...cells.map((text, i) =>
+          doc.heightOfString(String(text ?? ""), { width: widths[i] - padX * 2 })
+        )
+      );
+    };
+
+    const paintRow = (y, h, cells, opts) => {
+      let x = x0;
+      cells.forEach((text, i) => {
+        const w = widths[i];
+        if (opts.fill) doc.rect(x, y, w, h).fill(opts.fill);
+        doc.lineWidth(0.6).strokeColor(C.grid).rect(x, y, w, h).stroke();
+
+        const color = (opts.colColors && opts.colColors[i]) || opts.color || C.text;
+        doc
+          .fillColor(color)
+          .font(opts.bold ? "Helvetica-Bold" : "Helvetica")
+          .fontSize(opts.size);
+        const t = String(text ?? "");
+        const th = doc.heightOfString(t, { width: w - padX * 2 });
+        doc.text(t, x + padX, y + (h - th) / 2, {
+          width: w - padX * 2,
+          align: columns[i].align || "left",
+        });
+        x += w;
+      });
+    };
+
+    const drawHeader = () => {
+      const h = measure(header, true, fontSize) + headerPadY * 2;
+      ensureSpace(doc, h + 24);
+      const y = doc.y;
+      paintRow(y, h, header, { bold: true, fill: C.slate, color: C.ink, size: fontSize });
+      doc.y = y + h; // text() moves doc.y, so always reset it explicitly
+    };
+
+    drawHeader();
+
+    rows.forEach((row) => {
+      const h = measure(row.cells, row.bold, fontSize) + padY * 2;
+      if (doc.y + h > doc.page.height - PAGE.bottomLimit) {
+        doc.addPage();
+        doc.y = PAGE.top;
+        drawHeader();
+      }
+      const y = doc.y;
+      paintRow(y, h, row.cells, { ...row, size: fontSize });
+      if (row.topRule) {
+        doc
+          .moveTo(x0, y)
+          .lineTo(x0 + total, y)
+          .lineWidth(1.4)
+          .strokeColor(C.black)
+          .stroke();
+      }
+      doc.y = y + h;
+    });
+  };
+
+  const drawDetailsTable = (doc, rows) => {
+    const x0 = PAGE.margin;
+    const total = contentWidth(doc);
+    const widths = [0.17, 0.34, 0.17, 0.32].map((f) => f * total);
+    const padX = 7;
+    const size = 8;
+
+    rows.forEach((cells) => {
+      doc.font("Helvetica-Bold").fontSize(size);
+      const hLabel = Math.max(
+        doc.heightOfString(cells[0], { width: widths[0] - padX * 2 }),
+        doc.heightOfString(cells[2], { width: widths[2] - padX * 2 })
+      );
+      doc.font("Helvetica").fontSize(size);
+      const hValue = Math.max(
+        doc.heightOfString(cells[1], { width: widths[1] - padX * 2 }),
+        doc.heightOfString(cells[3], { width: widths[3] - padX * 2 })
+      );
+      const h = Math.max(hLabel, hValue) + 12;
+
+      ensureSpace(doc, h + 4);
+      let x = x0;
+      const y = doc.y;
+      cells.forEach((text, i) => {
+        const isLabel = i % 2 === 0;
+        if (isLabel) doc.rect(x, y, widths[i], h).fill(C.label);
+        doc.lineWidth(0.6).strokeColor(C.grid).rect(x, y, widths[i], h).stroke();
+        doc
+          .fillColor(isLabel ? C.black : C.text)
+          .font(isLabel ? "Helvetica-Bold" : "Helvetica")
+          .fontSize(size);
+        const th = doc.heightOfString(text, { width: widths[i] - padX * 2 });
+        doc.text(text, x + padX, y + (h - th) / 2, { width: widths[i] - padX * 2 });
+        x += widths[i];
+      });
+      doc.y = y + h;
+    });
+    doc.y += 14;
+  };
+
+  // ---- shared pieces ----------------------------------------------------
+  const comparisonRows = (rec) => {
+    const a = rec.assessed;
+    const diff = (assessedValue, filedValue) => inr(assessedValue - filedValue);
+    return [
+      { cells: ["Total Income", inr(rec.grossIncome), inr(a.income), diff(a.income, rec.grossIncome)] },
+      { cells: ["Tax Payable", inr(rec.taxPayable), inr(a.tax), diff(a.tax, rec.taxPayable)] },
+      { cells: ["TDS Credit", inr(rec.tdsClaimed), inr(a.tdsCredit), diff(a.tdsCredit, rec.tdsClaimed)] },
+      {
+        cells: [
+          "Refund before Interest",
+          inr(rec.expectedRefund),
+          inr(a.refundBeforeInterest),
+          diff(a.refundBeforeInterest, rec.expectedRefund),
+        ],
+      },
+      { cells: ["Interest", "-", inr(a.interest), inr(a.interest)] },
+      {
+        cells: ["Net Refund", inr(rec.expectedRefund), inr(a.netRefund), diff(a.netRefund, rec.expectedRefund)],
+        bold: true,
+        fill: C.greyBg,
+        topRule: true,
+        color: C.teal,
+      },
+    ];
+  };
+
+  const differenceNote = (rec) => {
+    const a = rec.assessed;
+    const tdsDiff = a.tdsCredit - rec.tdsClaimed;
+    let sentence = "";
+    if (tdsDiff !== 0) {
+      sentence += `The Income Tax Department allowed TDS credit Rs. ${grouped(tdsDiff)} ${
+        tdsDiff < 0 ? "lower" : "higher"
+      } than claimed`;
+    }
+    if (a.interest > 0) {
+      sentence += `${sentence ? " and added" : "The Income Tax Department added"} interest of Rs. ${grouped(a.interest)} to the refund`;
+    }
+    if (sentence) sentence += ".";
+    return `Difference = Assessed minus Filed. ${sentence} A dash means no interest figure applies to the filed return.`
+      .replace(/\s+/g, " ");
+  };
+
+  // ---- 1) TAX RETURN SUMMARY REPORT -------------------------------------
+  const renderSummaryReport = (doc, rawRecords) => {
+    const records = rawRecords
+      .map(readRecord)
+      .sort((a, b) => fyStart(a.fy) - fyStart(b.fy));
+
+    const first = records[0];
+    const last = records[records.length - 1];
+
+    const totals = records.reduce(
+      (t, r) => ({
+        income: t.income + r.grossIncome,
+        tax: t.tax + r.taxPayable,
+        tds: t.tds + r.tdsClaimed,
+      }),
+      { income: 0, tax: 0, tds: 0 }
+    );
+    const totalRefund = totals.tds - totals.tax;
+
+    // Page 1
+    doc.y = PAGE.top;
+    drawTitle(doc, "Tax Return Summary Report");
+
+    drawDetailsTable(doc, [
+      ["Assessee", String(first.name).toUpperCase(), "PAN/GIR", first.pan],
+      ["Status", COMPANY_PROFILE.status, "Date of Incorporation", COMPANY_PROFILE.dateOfIncorporation],
+      ["Nature of Business", COMPANY_PROFILE.natureOfBusiness, "GST No.", COMPANY_PROFILE.gstNo],
+    ]);
+
+    drawHeading(doc, "Overview");
+    drawTable(doc, {
+      columns: [{ w: 0.7 }, { w: 0.3, align: "right" }],
+      header: ["Particulars", "Amount (Rs.)"],
+      rows: [
+        { cells: ["Total Income", inr(totals.income)] },
+        { cells: ["Total Tax Payable", inr(totals.tax)] },
+        { cells: ["Total TDS Claimed", inr(totals.tds)] },
+        {
+          cells: ["Total Expected Refund (TDS claimed less tax payable)", inr(totalRefund)],
+          bold: true,
+          topRule: true,
+          colColors: { 1: C.teal },
+        },
+      ],
+      padY: 5,
+    });
+    drawNote(
+      doc,
+      '"Expected refund" is the amount by which TDS claimed exceeds tax payable. It is a computed figure and not the amount actually received.'
+    );
+
+    drawHeading(
+      doc,
+      "Yearly ITR Records",
+      `Gross income, tax payable, TDS claimed and expected refund for each return filed by ${COMPANY_PROFILE.name}.`
+    );
+    drawTable(doc, {
+      columns: [
+        { w: 0.12 },
+        { w: 0.12 },
+        { w: 0.19, align: "right" },
+        { w: 0.19, align: "right" },
+        { w: 0.19, align: "right" },
+        { w: 0.19, align: "right" },
+      ],
+      header: ["FY", "AY", "Gross Income", "Tax Payable", "TDS Claimed", "Expected Refund"],
+      rows: [
+        ...records.map((r) => ({
+          cells: [r.fy, r.ay, inr(r.grossIncome), inr(r.taxPayable), inr(r.tdsClaimed), inr(r.expectedRefund)],
+          colColors: { 5: C.teal },
+        })),
+        {
+          cells: ["Total", "", inr(totals.income), inr(totals.tax), inr(totals.tds), inr(totalRefund)],
+          bold: true,
+          topRule: true,
+          fill: C.greyBg,
+          colColors: { 5: C.teal },
+        },
+      ],
+      padY: 4.4,
+    });
+    drawNote(
+      doc,
+      `One record per financial year, FY ${first.fy} to FY ${last.fy}. Expected refund = TDS claimed less tax payable; a bracketed figure would indicate tax payable.\nYear-wise Income Tax Department assessment details follow on the next page.`
+    );
+
+    // Page 2 - assessments
+    doc.addPage();
+    doc.y = PAGE.top;
+
+    const assessedRecords = records.filter((r) => r.assessed.recorded);
+
+    drawHeading(
+      doc,
+      "Assessments - Income Tax Department",
+      `Intimation / assessment details issued by the Income Tax Department for each return filed by ${COMPANY_PROFILE.name}.`
+    );
+
+    if (!assessedRecords.length) {
+      drawNote(doc, "No Income Tax Department intimation / assessment details have been saved yet.");
+    } else {
+      drawTable(doc, {
+        columns: [
+          { w: 0.09 },
+          { w: 0.11, align: "right" },
+          { w: 0.14, align: "right" },
+          { w: 0.15, align: "right" },
+          { w: 0.13, align: "right" },
+          { w: 0.13, align: "right" },
+          { w: 0.11, align: "right" },
+          { w: 0.14, align: "right" },
+        ],
+        header: ["FY", "Order Type", "Date of Order", "Assessed Income", "Assessed Tax", "TDS Credit", "Interest", "Net Refund"],
+        rows: assessedRecords.map((r) => ({
+          cells: [
+            r.fy,
+            shortOrderType(r.assessed.orderType),
+            dmy(r.assessed.orderDate),
+            inr(r.assessed.income),
+            inr(r.assessed.tax),
+            inr(r.assessed.tdsCredit),
+            inr(r.assessed.interest),
+            inr(r.assessed.netRefund),
+          ],
+          colColors: { 7: C.teal },
+        })),
+        fontSize: 7.6,
+        padY: 7,
+      });
+
+      const missing = records.filter((r) => !r.assessed.recorded);
+      const recordedList = assessedRecords.map((r) => `FY ${r.fy}`).join(", ");
+      let missingText = "";
+      if (missing.length) {
+        const idx = missing.map((m) => records.indexOf(m));
+        const contiguous = idx.every((v, i) => i === 0 || v === idx[i - 1] + 1);
+        missingText =
+          missing.length === 1
+            ? ` Details for FY ${missing[0].fy} are not recorded.`
+            : contiguous
+            ? ` Details for FY ${missing[0].fy} to FY ${missing[missing.length - 1].fy} are not recorded.`
+            : ` Details for the other ${missing.length} years are not recorded.`;
+      }
+      drawNote(
+        doc,
+        `Intimation recorded for ${assessedRecords.length} of ${records.length} years (${recordedList}).${missingText} Net Refund = refund before interest + interest.`
+      );
+
+      [...assessedRecords].reverse().forEach((r) => {
+        drawHeading(doc, `ITR Filed vs Assessed - FY ${r.fy}`);
+        drawTable(doc, {
+          columns: [{ w: 0.31 }, { w: 0.23, align: "right" }, { w: 0.23, align: "right" }, { w: 0.23, align: "right" }],
+          header: [
+            "Particulars",
+            `ITR Filed by\n${COMPANY_PROFILE.name}`,
+            "Assessed by\nIncome Tax Department",
+            "Difference",
+          ],
+          rows: comparisonRows(r).map((row, i, all) =>
+            i === all.length - 1 ? { ...row, colColors: { 1: C.teal, 2: C.teal, 3: C.teal } } : row
+          ),
+          padY: 7,
+          headerPadY: 9,
+        });
+        drawNote(doc, differenceNote(r));
+      });
+    }
+
+    const fyRange = `FY ${first.fy} to FY ${last.fy} (A.Y. ${first.ay} to ${last.ay})`;
+    stampPageFurniture(doc, COMPANY_PROFILE.name, () => `All Records | ${fyRange}`);
+  };
+
+  // ---- 2) INCOME TAX COMPUTATION (one page per record) ------------------
+  const renderComputationReport = (doc, rawRecords) => {
+    const records = rawRecords.map(readRecord);
+    const headerByPage = {};
+
+    records.forEach((rec, index) => {
+      if (index > 0) doc.addPage();
+      doc.y = PAGE.top;
+      const pageIndex = doc.bufferedPageRange().count - 1;
+      headerByPage[pageIndex] = `Financial Year ${rec.fy} (A.Y. ${rec.ay})`;
+
+      drawTitle(doc, "Income Tax Computation");
+
+      const a = rec.assessed;
+      const detailRows = [
+        ["Assessee", String(rec.name).toUpperCase(), "PAN/GIR", rec.pan],
+        ["Previous Year", previousYearRange(rec.fy), "Assessment Year", String(rec.ay)],
+        ["Status", COMPANY_PROFILE.status, "Date of Incorporation", COMPANY_PROFILE.dateOfIncorporation],
+        ["Nature of Business", COMPANY_PROFILE.natureOfBusiness, "GST No.", COMPANY_PROFILE.gstNo],
+        ["ITR Filing Date", dmy(rec.filingDate), "Filing Status", rec.filingStatus || "-"],
+      ];
+      if (a.recorded) {
+        detailRows.push(["Assessment Order", a.orderType || "-", "Date of Order", dmy(a.orderDate)]);
+      }
+      drawDetailsTable(doc, detailRows);
+
+      drawHeading(doc, "ITR Filed by TCHR");
+      drawTable(doc, {
+        columns: [{ w: 0.7 }, { w: 0.3, align: "right" }],
+        header: ["Particulars", "Rs."],
+        rows: [
+          { cells: ["Total Income", inr(rec.grossIncome)], bold: true },
+          { cells: ["Tax Payable", inr(rec.taxPayable)], bold: true },
+          { cells: ["Less: Tax Deducted at Source (TDS claimed)", `(${grouped(rec.tdsClaimed)})`] },
+          {
+            cells: [rec.expectedRefund >= 0 ? "Refund" : "Balance Tax Payable", grouped(rec.expectedRefund)],
+            bold: true,
+            fill: C.greyBg,
+            color: C.teal,
+          },
+        ],
+        padY: 5,
+      });
+      doc.y += 14;
+
+      drawHeading(doc, "ITR Filed vs Assessed by Income Tax Department");
+      if (a.recorded) {
+        drawTable(doc, {
+          columns: [{ w: 0.4 }, { w: 0.2, align: "right" }, { w: 0.2, align: "right" }, { w: 0.2, align: "right" }],
+          header: ["Particulars", "ITR Filed", "Assessed", "Difference"],
+          rows: comparisonRows(rec).map((row, i, all) => {
+            const isLast = i === all.length - 1;
+            const cells = [...row.cells];
+            if (row.cells[0] === "Interest") cells[1] = "0";
+            return isLast
+              ? { ...row, cells, topRule: false, colColors: { 1: C.teal, 2: C.teal, 3: C.teal } }
+              : { ...row, cells };
+          }),
+          padY: 5,
+        });
+      } else {
+        drawNote(doc, `Assessment (intimation) details are not recorded for A.Y. ${rec.ay}.`);
+      }
+    });
+
+    stampPageFurniture(doc, COMPANY_PROFILE.name, (i) => {
+      for (let p = i; p >= 0; p -= 1) if (headerByPage[p]) return headerByPage[p];
+      return "";
+    });
+  };
+
+  return { createReportDocument, renderSummaryReport, renderComputationReport };
+})();
+
+
 module.exports = {
   buildRecordReport,
   buildRecordsListReport,
   printRecordReport,
   printRecordsListReport,
+  createReportDocument,
+  renderSummaryReport,
+  renderComputationReport,
 };
