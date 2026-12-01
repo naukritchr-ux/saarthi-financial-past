@@ -333,10 +333,13 @@ function normalizeRecord(record) {
   };
 }
 
-// PDF download helper.
-// A normal browser tab saves the file with an <a download> link. Inside an
-// embedded/sandboxed frame (no "allow-downloads" permission) that link is
-// blocked, so the PDF is opened in a new tab instead, where it can be saved.
+// ---------------------------------------------------------------------------
+// PDF delivery
+// In a normal browser tab the PDF is saved with an <a download> link.
+// Inside an embedded / sandboxed frame Chrome blocks that download AND its
+// built-in PDF viewer (also in any tab opened from the frame), so there the PDF
+// is rendered inside the page itself with PDF.js (see PdfPreviewDialog).
+// ---------------------------------------------------------------------------
 function isEmbeddedFrame() {
   try {
     return window.self !== window.top;
@@ -345,73 +348,210 @@ function isEmbeddedFrame() {
   }
 }
 
-// Call synchronously inside the click handler (before any await) so the
-// browser does not treat the new tab as an unwanted pop-up.
-function openDownloadFallbackTab() {
-  return isEmbeddedFrame() ? window.open("", "_blank") : null;
-}
-
-function savePdfBlob(blob, fileName, fallbackTab) {
+function triggerBrowserDownload(blob, fileName) {
   const url = window.URL.createObjectURL(blob);
-  // Do not revoke immediately; some browsers cancel the download.
-  const releaseUrl = () => window.setTimeout(() => window.URL.revokeObjectURL(url), 60000);
-
-  if (fallbackTab && !fallbackTab.closed) {
-    fallbackTab.location.href = url;
-    releaseUrl();
-    return "tab";
-  }
-
-  if (isEmbeddedFrame()) {
-    window.URL.revokeObjectURL(url);
-    throw new Error(
-      "Downloads are blocked inside this embedded view. Open the application directly in its own browser tab and try again."
-    );
-  }
-
   const link = document.createElement("a");
   link.href = url;
   link.download = fileName;
   document.body.appendChild(link);
   link.click();
   link.remove();
-  releaseUrl();
+  // Do not revoke immediately; some browsers cancel the download.
+  window.setTimeout(() => window.URL.revokeObjectURL(url), 60000);
+}
+
+// Returns "download" (file saved) or "preview" (show it in the in-page viewer).
+function savePdfBlob(blob, fileName) {
+  if (isEmbeddedFrame()) return "preview";
+  triggerBrowserDownload(blob, fileName);
   return "download";
 }
 
-// POSTs data to a backend PDF endpoint and saves the returned PDF file.
-// Returns "download" or "tab" (see savePdfBlob).
-async function downloadBackendPdf(endpoint, payload, fileName) {
-  // Must be opened before any await so browsers accept it as a click response.
-  const fallbackTab = openDownloadFallbackTab();
+// Fetches a PDF from the backend and returns it as a Blob.
+async function requestPdfBlob(url, options) {
+  const response = await fetch(url, options);
+  const contentType = response.headers.get("content-type") || "";
 
-  try {
-    const response = await fetch(`${TAX_RETURN_API_URL}${endpoint}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const contentType = response.headers.get("content-type") || "";
-
-    if (!response.ok) {
-      let errorMessage = "Unable to generate the PDF.";
-      if (contentType.includes("application/json")) {
-        const result = await response.json();
-        errorMessage = result?.message || errorMessage;
-      }
-      throw new Error(errorMessage);
+  if (!response.ok) {
+    let errorMessage = "Unable to generate the PDF.";
+    if (contentType.includes("application/json")) {
+      const result = await response.json();
+      errorMessage = result?.message || errorMessage;
     }
-
-    if (!contentType.includes("application/pdf")) {
-      throw new Error("The server did not return a PDF file.");
-    }
-
-    const blob = await response.blob();
-    return savePdfBlob(blob, fileName, fallbackTab);
-  } catch (error) {
-    if (fallbackTab && !fallbackTab.closed) fallbackTab.close();
-    throw error;
+    throw new Error(errorMessage);
   }
+
+  if (!contentType.includes("application/pdf")) {
+    throw new Error("The server did not return a PDF file.");
+  }
+
+  return response.blob();
+}
+
+// POSTs data to a backend PDF endpoint. Returns { method, blob, fileName }.
+async function downloadBackendPdf(endpoint, payload, fileName) {
+  const blob = await requestPdfBlob(`${TAX_RETURN_API_URL}${endpoint}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  return { method: savePdfBlob(blob, fileName), blob, fileName };
+}
+
+// PDF.js is loaded on demand (only when the in-page viewer is opened) as an ES
+// module from a pinned version. PDF.js starts its own worker and falls back to
+// running on the main thread if a worker cannot be created in a sandboxed frame.
+const PDFJS_BASE = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build";
+let pdfJsPromise = null;
+
+function loadPdfJs() {
+  if (!pdfJsPromise) {
+    pdfJsPromise = import(/* @vite-ignore */ `${PDFJS_BASE}/pdf.min.mjs`)
+      .then(lib => {
+        lib.GlobalWorkerOptions.workerSrc = `${PDFJS_BASE}/pdf.worker.min.mjs`;
+        return lib;
+      })
+      .catch(() => {
+        pdfJsPromise = null;
+        throw new Error(
+          "Could not load the PDF viewer. Check your internet connection and try again."
+        );
+      });
+  }
+
+  return pdfJsPromise;
+}
+
+function PdfPreviewDialog({ pdf, onClose }) {
+  const pagesRef = useRef(null);
+  const [status, setStatus] = useState("loading");
+  const [error, setError] = useState("");
+  const [downloadTried, setDownloadTried] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = event => {
+      if (event.key === "Escape") onClose();
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [onClose]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let pdfDocument = null;
+    const container = pagesRef.current;
+
+    (async () => {
+      try {
+        const lib = await loadPdfJs();
+        const data = new Uint8Array(await pdf.blob.arrayBuffer());
+        pdfDocument = await lib.getDocument({ data }).promise;
+
+        const targetWidth = Math.min((container?.clientWidth || 800) - 4, 900);
+        const pixelRatio = window.devicePixelRatio || 1;
+
+        for (let number = 1; number <= pdfDocument.numPages; number += 1) {
+          const page = await pdfDocument.getPage(number);
+          if (cancelled || !container) return;
+
+          const baseWidth = page.getViewport({ scale: 1 }).width;
+          const scale = targetWidth / baseWidth;
+          const viewport = page.getViewport({ scale: scale * pixelRatio });
+
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.floor(viewport.width);
+          canvas.height = Math.floor(viewport.height);
+          canvas.style.width = `${Math.floor(viewport.width / pixelRatio)}px`;
+          canvas.style.height = `${Math.floor(viewport.height / pixelRatio)}px`;
+          container.appendChild(canvas);
+
+          await page.render({
+            canvasContext: canvas.getContext("2d"),
+            viewport,
+          }).promise;
+        }
+
+        if (!cancelled) setStatus("ready");
+      } catch (renderError) {
+        if (!cancelled) {
+          setError(renderError.message || "Unable to display the PDF.");
+          setStatus("error");
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (container) container.replaceChildren();
+      if (pdfDocument?.destroy) pdfDocument.destroy();
+    };
+  }, [pdf]);
+
+  const handleDownload = () => {
+    triggerBrowserDownload(pdf.blob, pdf.fileName);
+    setDownloadTried(true);
+  };
+
+  return createPortal(
+    <div
+      className="trs-pdf-overlay"
+      onMouseDown={event => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <style>{`
+        .trs-pdf-overlay { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(20, 36, 72, .55); }
+        .trs-pdf-dialog { display: flex; flex-direction: column; width: min(980px, 100%); height: min(94vh, 100%); overflow: hidden; border-radius: 14px; background: #fffdf8; box-shadow: 0 24px 60px rgba(20, 36, 72, .35); }
+        .trs-pdf-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid #eadfc9; }
+        .trs-pdf-title { flex: 1 1 auto; min-width: 0; overflow: hidden; color: #142448; font-size: 14px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+        .trs-pdf-btn { height: 34px; padding: 0 14px; border: 1px solid #142448; border-radius: 8px; background: #fff; color: #142448; font-size: 12px; font-weight: 750; cursor: pointer; }
+        .trs-pdf-btn.solid { background: #142448; color: #fff; }
+        .trs-pdf-hint { margin: 0; padding: 8px 16px; background: #fff7df; color: #6b5413; font-size: 12px; }
+        .trs-pdf-body { flex: 1 1 auto; overflow: auto; padding: 14px; background: #e9e6df; }
+        .trs-pdf-pages { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+        .trs-pdf-pages canvas { max-width: 100%; background: #fff; box-shadow: 0 2px 10px rgba(20, 36, 72, .18); }
+        .trs-pdf-status { margin: 24px 0; color: #142448; font-size: 13px; text-align: center; }
+        .trs-pdf-status.error { color: #b3261e; }
+      `}</style>
+
+      <div className="trs-pdf-dialog" role="dialog" aria-modal="true" aria-label="PDF report">
+        <div className="trs-pdf-head">
+          <span className="trs-pdf-title">{pdf.fileName}</span>
+          <button type="button" className="trs-pdf-btn" onClick={handleDownload}>
+            ↓ Download
+          </button>
+          <button type="button" className="trs-pdf-btn solid" onClick={onClose}>
+            Close
+          </button>
+        </div>
+
+        {downloadTried ? (
+          <p className="trs-pdf-hint">
+            If nothing was saved, this embedded view does not allow downloads. Open the
+            application directly in its own browser tab to save the PDF.
+          </p>
+        ) : null}
+
+        <div className="trs-pdf-body">
+          {status === "loading" ? (
+            <p className="trs-pdf-status">Preparing the PDF…</p>
+          ) : null}
+          {status === "error" ? (
+            <p className="trs-pdf-status error">{error}</p>
+          ) : null}
+          <div className="trs-pdf-pages" ref={pagesRef} />
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
 }
 
 function StatCard({ label, value, note, icon }) {
@@ -450,6 +590,7 @@ function TaxReturnSummary() {
   const [reportStatus, setReportStatus] = useState("all");
   const [reportType, setReportType] = useState("all");
   const [reportDownloadType, setReportDownloadType] = useState("");
+  const [pdfPreview, setPdfPreview] = useState(null);
   const [reconciliationPage, setReconciliationPage] = useState(0);
   // Tax Reconciliation filters (Talent Corner page).
   const [reconFy, setReconFy] = useState("all");
@@ -501,6 +642,18 @@ function TaxReturnSummary() {
   const showMessage = (text, type = "success") => {
     setMessage(text);
     setMessageType(type);
+  };
+
+  // After a PDF is ready: either it was saved, or (embedded frame) it opens in
+  // the in-page viewer.
+  const finishPdf = ({ method, blob, fileName }, savedText) => {
+    if (method === "preview") {
+      setMessage("");
+      setPdfPreview({ blob, fileName });
+      return;
+    }
+
+    showMessage(savedText, "success");
   };
 
   const handleChange = event => {
@@ -824,18 +977,13 @@ function TaxReturnSummary() {
       .join("_") + ".pdf";
 
     try {
-      const method = await downloadBackendPdf(
+      const result = await downloadBackendPdf(
         "/reports/record.pdf",
         { record: savedRecord },
         fileName
       );
 
-      showMessage(
-        method === "tab"
-          ? "Report opened in a new tab. Use the browser's download button there to save it."
-          : "PDF downloaded successfully.",
-        "success"
-      );
+      finishPdf(result, "PDF downloaded successfully.");
     } catch (error) {
       showMessage(error.message || "Unable to download the PDF.", "error");
     }
@@ -962,18 +1110,13 @@ function TaxReturnSummary() {
         : safePart(category) || "All_Taxpayers";
 
     try {
-      const method = await downloadBackendPdf(
+      const result = await downloadBackendPdf(
         "/reports/taxpayer-summary.pdf",
         { records: source, category },
         `Tax_Return_Summary_Report_${label}.pdf`
       );
 
-      showMessage(
-        method === "tab"
-          ? "Report opened in a new tab. Use the browser's download button there to save it."
-          : "PDF downloaded successfully.",
-        "success"
-      );
+      finishPdf(result, "PDF downloaded successfully.");
     } catch (error) {
       showMessage(error.message || "Unable to download the PDF.", "error");
     }
@@ -3326,43 +3469,21 @@ function TaxReturnSummary() {
     setReportDownloadType(reportType);
     setMessage("");
 
-    const fallbackTab = openDownloadFallbackTab();
-
     try {
       const endpoint = reportType === "summary"
         ? `${TAX_RETURN_API_URL}/reports/talent-corner-summary.pdf`
         : `${TAX_RETURN_API_URL}/reports/talent-corner-computation.pdf?financial_year=${encodeURIComponent(reportFY)}`;
 
-      const response = await fetch(endpoint);
-      const contentType = response.headers.get("content-type") || "";
-
-      if (!response.ok) {
-        let errorMessage = "Unable to generate the requested report.";
-        if (contentType.includes("application/json")) {
-          const result = await response.json();
-          errorMessage = result?.message || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
-
-      if (!contentType.includes("application/pdf")) {
-        throw new Error("The server did not return a PDF file.");
-      }
-
-      const blob = await response.blob();
+      const blob = await requestPdfBlob(endpoint);
       const fileName = reportType === "summary"
         ? "Talent_Corner_Tax_Return_Summary_Report.pdf"
         : `Talent_Corner_Income_Tax_Computation_FY_${reportFY}.pdf`;
 
-      const method = savePdfBlob(blob, fileName, fallbackTab);
-      showMessage(
-        method === "tab"
-          ? "Report opened in a new tab. Use the browser's download button there to save it."
-          : "Report downloaded successfully.",
-        "success"
+      finishPdf(
+        { method: savePdfBlob(blob, fileName), blob, fileName },
+        "Report downloaded successfully."
       );
     } catch (error) {
-      if (fallbackTab && !fallbackTab.closed) fallbackTab.close();
       showMessage(error.message || "Unable to download the report.", "error");
     } finally {
       setReportDownloadType("");
@@ -3946,6 +4067,10 @@ function TaxReturnSummary() {
           Tax Return Summary <span>•</span> Saarthi Financial - Past
         </footer>
       </main>
+
+      {pdfPreview ? (
+        <PdfPreviewDialog pdf={pdfPreview} onClose={() => setPdfPreview(null)} />
+      ) : null}
     </div>
   );
 }
