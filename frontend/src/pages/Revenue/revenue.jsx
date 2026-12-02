@@ -1,5 +1,20 @@
 
 import React, { useEffect, useState } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ComposedChart,
+  Legend,
+  Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import "./revenue.css";
 
 /* =========================================================
@@ -192,7 +207,19 @@ function Revenue() {
   const [showAddYear, setShowAddYear] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
   const [forecastScenario, setForecastScenario] = useState("base");
+  const [forecastGrowthOverrides, setForecastGrowthOverrides] = useState({});
+  const [forecastCostRatioOverride, setForecastCostRatioOverride] = useState("");
   const [newYear, setNewYear] = useState("");
+  const [selectedFinancialYear, setSelectedFinancialYear] = useState("");
+  const [dataYearFilter, setDataYearFilter] = useState("all");
+  const [newEntryData, setNewEntryData] = useState(() => ({
+    revenue: Object.fromEntries(revenueRows.map((row) => [row, ""])),
+    expenditure: Object.fromEntries(expenditureRows.map((row) => [row, ""])),
+    salary: Object.fromEntries(salaryRows.map((row) => [row, ""])),
+    interestReceived: "",
+    tds: "",
+    netIncomeBreakdown: Object.fromEntries(breakdownRows.map((row) => [row, ""])),
+  }));
   const [isAddingYear, setIsAddingYear] = useState(false);
   const [revenue, setRevenue] = useState(() =>
     createInitialData(revenueRows, financialYears)
@@ -274,6 +301,7 @@ function Revenue() {
         if (!result.exists || !result.data) {
           if (isMounted) {
             setFinancialYears(result.years || []);
+            setSelectedFinancialYear((result.years || []).slice(-1)[0] || "");
             setRevenue(createInitialData(revenueRows, result.years || []));
             setExpenditure(createInitialData(expenditureRows, result.years || []));
             setSalary(createInitialData(salaryRows, result.years || []));
@@ -339,6 +367,7 @@ function Revenue() {
 
         if (isMounted) {
           setFinancialYears(result.years || []);
+          setSelectedFinancialYear((result.years || []).slice(-1)[0] || "");
           setRevenue(loadedRevenue);
           setExpenditure(loadedExpenditure);
           setSalary(loadedSalary);
@@ -371,7 +400,7 @@ function Revenue() {
       const response = await fetch(`${REVENUE_API_URL}/years`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ financial_year: newYear.trim() }),
+        body: JSON.stringify({ financial_year: newYear.trim(), data: newEntryData }),
       });
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || "Unable to add financial year.");
@@ -385,6 +414,16 @@ function Revenue() {
       setNetIncomeBreakdown(normalizeBreakdown(result.data?.netIncomeBreakdown, years));
       setIsSaved(true);
       setNewYear("");
+      setNewEntryData({
+        revenue: Object.fromEntries(revenueRows.map((row) => [row, ""])),
+        expenditure: Object.fromEntries(expenditureRows.map((row) => [row, ""])),
+        salary: Object.fromEntries(salaryRows.map((row) => [row, ""])),
+        interestReceived: "",
+        tds: "",
+        netIncomeBreakdown: Object.fromEntries(breakdownRows.map((row) => [row, ""])),
+      });
+      setSelectedFinancialYear(newYear.trim().replace(/^FY\s*/i, "FY "));
+      setDataYearFilter("all");
       setShowAddYear(false);
       showSavePopup({ success: true, title: "Financial Year Added", message: result.message });
     } catch (error) {
@@ -772,6 +811,65 @@ function Revenue() {
     });
   }
 
+  const focusYear = financialYears.includes(selectedFinancialYear) ? selectedFinancialYear : financialYears[financialYears.length - 1];
+  const displayYears = dataYearFilter === "all"
+    ? financialYears
+    : financialYears.includes(dataYearFilter) ? [dataYearFilter] : financialYears;
+
+  const chartYears = financialYears.map((year, index) => {
+    const previousYear = financialYears[index - 1];
+    const previousRevenue = previousYear ? revenueTotals[previousYear] || 0 : 0;
+    const previousNetIncome = previousYear ? netIncome[previousYear] || 0 : 0;
+    const totalRevenue = revenueTotals[year] || 0;
+    const totalNetIncome = netIncome[year] || 0;
+    const totalExpenditure = expenditureTotals[year] || 0;
+    const totalSalary = salaryTotals[year] || 0;
+
+    return {
+      year,
+      label: year.replace("FY ", "FY").replace(/^FY 20/, "FY ").replace(/20(\d{2})-(\d{4})/, "$1-$2"),
+      shortLabel: year.match(/(\d{4})-(\d{4})/)?.[2]?.slice(-2) || year,
+      revenue: totalRevenue,
+      expenditure: totalExpenditure,
+      salary: totalSalary,
+      costs: totalExpenditure + totalSalary,
+      netIncome: totalNetIncome,
+      recruitment: getNumber(revenue["Recruitment Revenue"]?.[year]),
+      franchisee: getNumber(revenue["Franchisee Revenue"]?.[year]),
+      jobPortal: getNumber(revenue["Job portal Revenue"]?.[year]),
+      revenueGrowth: previousRevenue > 0 ? ((totalRevenue - previousRevenue) / previousRevenue) * 100 : null,
+      netIncomeGrowth: previousNetIncome > 0 ? ((totalNetIncome - previousNetIncome) / previousNetIncome) * 100 : null,
+      netMargin: totalRevenue > 0 ? (totalNetIncome / totalRevenue) * 100 : null,
+      salaryRatio: totalRevenue > 0 ? (totalSalary / totalRevenue) * 100 : 0,
+      expenditureRatio: totalRevenue > 0 ? (totalExpenditure / totalRevenue) * 100 : 0,
+    };
+  });
+
+  function formatChartAmount(value) {
+    const amount = Number(value || 0);
+    if (Math.abs(amount) >= 10000000) return `₹${(amount / 10000000).toFixed(1)} Cr`;
+    if (Math.abs(amount) >= 100000) return `₹${(amount / 100000).toFixed(1)} L`;
+    return `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+  }
+
+  function formatChartPercent(value) {
+    return `${Number(value || 0).toFixed(1)}%`;
+  }
+
+  function openAddEntry() {
+    const latest = financialYears[financialYears.length - 1];
+    const start = Number(String(latest || "").match(/\d{4}/)?.[0] || new Date().getFullYear());
+    setNewYear(`FY ${start + 1}-${start + 2}`);
+    setShowAddYear(true);
+  }
+
+  function updateNewEntry(section, row, value) {
+    setNewEntryData((previous) => ({
+      ...previous,
+      [section]: ["interestReceived", "tds"].includes(section) ? value : { ...previous[section], [row]: value },
+    }));
+  }
+
   /* =======================================================
      SHARED TABLE HEADER
   ======================================================= */
@@ -780,7 +878,7 @@ function Revenue() {
     return (
       <tr>
         <th>{firstColumnTitle}</th>
-        {financialYears.map((year) => (
+        {displayYears.map((year) => (
           <th key={year}>{year}</th>
         ))}
       </tr>
@@ -796,7 +894,7 @@ function Revenue() {
       <tr key={row}>
         <td>{row}</td>
 
-        {financialYears.map((year) => (
+        {displayYears.map((year) => (
           <td key={year}>
             <AmountInput
               value={values?.[row]?.[year] ?? ""}
@@ -814,7 +912,7 @@ function Revenue() {
       <tr key={label}>
         <td>{label}</td>
 
-        {financialYears.map((year) => (
+        {displayYears.map((year) => (
           <td key={year}>{formatNumber(values[year])}</td>
         ))}
       </tr>
@@ -833,7 +931,7 @@ function Revenue() {
           <p>Manage revenue, expenditure, salary and final income details.</p>
         </div>
         <div className="revenue-header-actions">
-          <button type="button" className="revenue-secondary-action" onClick={() => setShowAddYear(true)} disabled={isLoading || isSaving}>+ Add Entry</button>
+          <button type="button" className="revenue-secondary-action" onClick={openAddEntry} disabled={isLoading || isSaving}>+ Add Entry</button>
           <button type="button" className="revenue-edit-button" onClick={handleEdit} disabled={isLoading || isSaving}>Edit</button>
           <button type="button" className="revenue-save-button" onClick={handleSave} disabled={isLoading || isSaving}>{isSaving ? "Saving..." : "Save"}</button>
         </div>
@@ -848,8 +946,15 @@ function Revenue() {
             <p>Enter one year's figures. They will be added to the Overview, Financial Data and Forecast screens.</p>
             <label htmlFor="new-financial-year">FINANCIAL YEAR</label>
             <input id="new-financial-year" className="revenue-input" value={newYear} onChange={(event) => setNewYear(event.target.value)} placeholder="FY 2026-2027" pattern="FY\s*[0-9]{4}-[0-9]{4}" required />
-            <p className="revenue-next-year-hint">Next after {financialYears[financialYears.length - 1] || "the latest available year"}</p>
-            <div className="revenue-drawer-note"><strong>How it works</strong><span>The year is registered in the existing revenue table. You can then enter its revenue, expenditure and salary figures in Financial Data.</span></div>
+            <p className="revenue-next-year-hint">Enter the next financial year after {financialYears[financialYears.length - 1] || "the latest available year"}. The year and its figures will be added to every Revenue view.</p>
+            <div className="revenue-entry-form-grid">
+              <section><h3>Revenue</h3>{revenueRows.map((row) => <label className="revenue-entry-field" key={row}>{row}<AmountInput value={newEntryData.revenue[row]} onChange={(value) => updateNewEntry("revenue", row, value)} /></label>)}</section>
+              <section><h3>Expenditure</h3>{expenditureRows.map((row) => <label className="revenue-entry-field" key={row}>{row}<AmountInput value={newEntryData.expenditure[row]} onChange={(value) => updateNewEntry("expenditure", row, value)} /></label>)}</section>
+              <section><h3>Salary</h3>{salaryRows.map((row) => <label className="revenue-entry-field" key={row}>{row}<AmountInput value={newEntryData.salary[row]} onChange={(value) => updateNewEntry("salary", row, value)} /></label>)}</section>
+              <section><h3>Other income</h3><label className="revenue-entry-field">Interest Received <AmountInput value={newEntryData.interestReceived} onChange={(value) => updateNewEntry("interestReceived", "", value)} /></label></section>
+              <section><h3>Net Income Breakdown · Optional</h3><label className="revenue-entry-field">TDS <AmountInput value={newEntryData.tds} onChange={(value) => updateNewEntry("tds", "", value)} /></label>{breakdownRows.map((row) => <label className="revenue-entry-field" key={row}>{row}<AmountInput value={newEntryData.netIncomeBreakdown[row]} onChange={(value) => updateNewEntry("netIncomeBreakdown", row, value)} /></label>)}</section>
+            </div>
+            <div className="revenue-drawer-note"><strong>Entry hint</strong><span>Enter amounts in rupees. Fill all required revenue, expenditure and salary fields before saving. Interest Received is optional. Existing financial years will not be changed.</span></div>
             <div className="revenue-modal-actions">
               <button type="button" className="revenue-edit-button" onClick={() => setShowAddYear(false)} disabled={isAddingYear}>Cancel</button>
               <button type="submit" className="revenue-save-button" disabled={isAddingYear}>{isAddingYear ? "Adding..." : "Save year"}</button>
@@ -862,45 +967,124 @@ function Revenue() {
         <button className={activeTab === "overview" ? "active" : ""} onClick={() => setActiveTab("overview")}>Overview</button>
         <button className={activeTab === "data" ? "active" : ""} onClick={() => setActiveTab("data")}>Financial data</button>
         <button className={activeTab === "forecast" ? "active" : ""} onClick={() => setActiveTab("forecast")}>Forecast</button>
-        <button className="revenue-add-year-tab" onClick={() => setShowAddYear(true)}>+ Add year</button>
       </nav>
 
       {activeTab === "overview" && (
         <section className="revenue-overview-screen">
-          <div className="revenue-year-pills">{financialYears.map((year, index) => <span className={index === financialYears.length - 1 ? "current" : ""} key={year}>{year}</span>)}</div>
+          <div className="revenue-year-pills" aria-label="Choose overview financial year">{financialYears.map((year, index) => <button type="button" className={`${index === financialYears.length - 1 ? "current" : ""} ${selectedFinancialYear === year ? "selected" : ""}`} key={year} onClick={() => setSelectedFinancialYear(year)}>{year}</button>)}</div>
           <div className="revenue-kpi-grid">
             {[
-              { label: "Total Revenue", value: financialYears.length ? revenueTotals[financialYears[financialYears.length - 1]] : 0 },
-              { label: "Total Expenditure", value: financialYears.length ? expenditureTotals[financialYears[financialYears.length - 1]] : 0 },
-              { label: "Total Salary", value: financialYears.length ? salaryTotals[financialYears[financialYears.length - 1]] : 0 },
-              { label: "Net Income", value: financialYears.length ? netIncome[financialYears[financialYears.length - 1]] : 0, dark: true },
+              { label: "Total Revenue", value: focusYear ? revenueTotals[focusYear] : 0 },
+              { label: "Total Expenditure", value: focusYear ? expenditureTotals[focusYear] : 0 },
+              { label: "Total Salary", value: focusYear ? salaryTotals[focusYear] : 0 },
+              { label: "Net Income", value: focusYear ? netIncome[focusYear] : 0, dark: true },
             ].map((item) => (
               <article className={`revenue-kpi-card ${item.dark ? "dark" : ""}`} key={item.label}>
                 <span>{item.label}</span><strong>₹{formatCompact(item.value)}</strong>
-                <small>{financialYears[financialYears.length - 1] || "No financial year yet"}</small>
+                <small>{focusYear || "No financial year yet"}</small>
               </article>
             ))}
           </div>
-          <div className="revenue-overview-grid">
-            <article className="revenue-dashboard-card">
+          <div className="revenue-overview-grid revenue-chart-row">
+            <article className="revenue-dashboard-card revenue-chart-card">
               <h2>Revenue and costs by year</h2>
-              <div className="revenue-bars">
-                {financialYears.map((year) => {
-                  const max = Math.max(1, ...financialYears.map((item) => revenueTotals[item] || 0));
-                  return <div className="revenue-bar-group" key={year}>
-                    <div className="revenue-bar-pair">
-                      <span className="revenue-bar revenue-bar-income" style={{ height: `${Math.max(2, (revenueTotals[year] / max) * 150)}px` }} title={`Revenue ₹${formatNumber(revenueTotals[year])}`} />
-                      <span className="revenue-bar revenue-bar-cost" style={{ height: `${Math.max(2, ((expenditureTotals[year] + salaryTotals[year]) / max) * 150)}px` }} title={`Costs ₹${formatNumber(expenditureTotals[year] + salaryTotals[year])}`} />
-                    </div><small>{year.replace("FY ", "FY").replace("20", "")}</small>
-                  </div>;
-                })}
+              <p className="subheading">Compare revenue with expenditure and salary for every available year</p>
+              <div className="revenue-chart-frame revenue-chart-frame-tall">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartYears} margin={{ top: 12, right: 12, left: 4, bottom: 4 }} barGap={5}>
+                    <CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="shortLabel" tick={{ fill: "#667991", fontSize: 11 }} axisLine={{ stroke: "#cbd5e1" }} tickLine={false} />
+                    <YAxis tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#667991", fontSize: 10 }} axisLine={false} tickLine={false} width={58} />
+                    <Tooltip formatter={(value, name) => [formatChartAmount(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #dbe3ee", fontSize: 12 }} />
+                    <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
+                    <Bar dataKey="revenue" name="Revenue" fill="#173f6b" radius={[5, 5, 0, 0]} maxBarSize={28} />
+                    <Bar dataKey="costs" name="Expenditure + Salary" fill="#e5ad3b" radius={[5, 5, 0, 0]} maxBarSize={28} />
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
-              <div className="revenue-chart-legend"><span>Revenue</span><span>Expenditure + Salary</span></div>
             </article>
-            <article className="revenue-dashboard-card">
+            <article className="revenue-dashboard-card revenue-chart-card">
               <h2>Year-on-year financial summary</h2>
-              <div className="revenue-summary-list">
-                {financialYears.map((year) => <div key={year}><b>{year}</b><span>Revenue ₹{formatCompact(revenueTotals[year])}</span><strong>Net income ₹{formatCompact(netIncome[year])}</strong></div>)}
+              <p className="subheading">Annual growth compared with the previous financial year</p>
+              <div className="revenue-chart-frame revenue-chart-frame-tall">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartYears.slice(1)} margin={{ top: 12, right: 12, left: 4, bottom: 4 }} barGap={7}>
+                    <CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="shortLabel" tick={{ fill: "#667991", fontSize: 11 }} axisLine={{ stroke: "#cbd5e1" }} tickLine={false} />
+                    <YAxis tickFormatter={(value) => `${value}%`} tick={{ fill: "#667991", fontSize: 10 }} axisLine={false} tickLine={false} width={42} />
+                    <ReferenceLine y={0} stroke="#9aa9ba" />
+                    <Tooltip formatter={(value, name) => [formatChartPercent(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #dbe3ee", fontSize: 12 }} />
+                    <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
+                    <Bar dataKey="revenueGrowth" name="Revenue growth" fill="#173f6b" radius={[4, 4, 0, 0]} maxBarSize={24} />
+                    <Bar dataKey="netIncomeGrowth" name="Net income growth" fill="#28a18c" radius={[4, 4, 0, 0]} maxBarSize={24} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              {chartYears.length < 2 && <p className="revenue-chart-empty-note">Year-on-year growth will appear when at least two financial years are available.</p>}
+            </article>
+          </div>
+          <div className="revenue-overview-grid revenue-insight-grid">
+            <article className="revenue-dashboard-card revenue-waterfall-card">
+              <h2>Where the money goes</h2>
+              <p className="subheading">Revenue to net income bridge · {focusYear || "Select a financial year"}</p>
+              {(() => {
+                const year = focusYear;
+                const revenueValue = year ? revenueTotals[year] || 0 : 0;
+                const directCosts = year ? getNumber(expenditure["Recruitment Expenditure"]?.[year]) + getNumber(expenditure["Franchisee Expenditure"]?.[year]) + getNumber(expenditure["Job portal Expenditure"]?.[year]) + getNumber(salary["Recruitment Salary"]?.[year]) + getNumber(salary["Franchisee Salary"]?.[year]) : 0;
+                const sharedCosts = year ? getNumber(expenditure["Other Expenditure"]?.[year]) + getNumber(expenditure.Depreciation?.[year]) + getNumber(salary["Director Salary"]?.[year]) + getNumber(salary["Key Executive Salary"]?.[year]) : 0;
+                const tax = year ? getNumber(expenditure["Income Tax"]?.[year]) : 0;
+                const interest = year ? interestReceivedTotals[year] || 0 : 0;
+                const contribution = revenueValue - directCosts;
+                const afterShared = contribution - sharedCosts;
+                const afterTax = afterShared - tax;
+                const net = year ? netIncome[year] || 0 : 0;
+                const steps = [
+                  { label: "Revenue", start: 0, end: revenueValue, value: revenueValue, kind: "total", color: "#173f6b" },
+                  { label: "Direct costs", start: revenueValue, end: contribution, value: -directCosts, kind: "cost", color: "#e5ad3b" },
+                  { label: "Contribution", start: 0, end: contribution, value: contribution, kind: "subtotal", color: "#4d83b5" },
+                  { label: "Shared costs", start: contribution, end: afterShared, value: -sharedCosts, kind: "cost", color: "#e5ad3b" },
+                  { label: "Income tax", start: afterShared, end: afterTax, value: -tax, kind: "tax", color: "#d66b4f" },
+                  { label: "Interest", start: afterTax, end: afterTax + interest, value: interest, kind: "interest", color: "#28a18c" },
+                  { label: "Net income", start: 0, end: net, value: net, kind: "total", color: "#173f6b" },
+                ].map((item) => ({ ...item, base: Math.min(item.start, item.end), increase: Math.max(0, item.end - item.start), decrease: Math.max(0, item.start - item.end) }));
+                return (
+                  <div className="revenue-chart-frame revenue-waterfall-frame">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={steps} margin={{ top: 12, right: 8, left: 0, bottom: 8 }}>
+                        <CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="label" interval={0} angle={-17} textAnchor="end" height={52} tick={{ fill: "#667991", fontSize: 10 }} axisLine={{ stroke: "#cbd5e1" }} tickLine={false} />
+                        <YAxis tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#667991", fontSize: 10 }} axisLine={false} tickLine={false} width={55} />
+                        <Tooltip formatter={(value, name, props) => [formatChartAmount(props?.payload?.value), props?.payload?.label || name]} contentStyle={{ borderRadius: 9, border: "1px solid #dbe3ee", fontSize: 12 }} />
+                        <ReferenceLine y={0} stroke="#9aa9ba" />
+                        <Bar dataKey="base" stackId="bridge" fill="transparent" isAnimationActive={false} />
+                        <Bar dataKey="increase" stackId="bridge" name="Increase" isAnimationActive={false} radius={[4, 4, 0, 0]}>
+                          {steps.map((item) => <Cell key={item.label} fill={item.color} />)}
+                        </Bar>
+                        <Bar dataKey="decrease" stackId="bridge" name="Decrease" isAnimationActive={false} radius={[4, 4, 0, 0]}>
+                          {steps.map((item) => <Cell key={item.label} fill={item.color} />)}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                );
+              })()}
+            </article>
+            <article className="revenue-dashboard-card revenue-trend-card">
+              <h2>What changed · five-year trend</h2>
+              <p className="subheading">Revenue and net income across all available actual years</p>
+              <div className="revenue-chart-frame revenue-chart-frame-tall">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={chartYears} margin={{ top: 12, right: 8, left: 0, bottom: 4 }}>
+                    <CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="shortLabel" tick={{ fill: "#667991", fontSize: 10 }} axisLine={{ stroke: "#cbd5e1" }} tickLine={false} />
+                    <YAxis yAxisId="revenue" tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#667991", fontSize: 9 }} axisLine={false} tickLine={false} width={52} />
+                    <YAxis yAxisId="net" orientation="right" tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#667991", fontSize: 9 }} axisLine={false} tickLine={false} width={48} />
+                    <Tooltip formatter={(value, name) => [formatChartAmount(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #dbe3ee", fontSize: 12 }} />
+                    <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
+                    <Line yAxisId="revenue" type="monotone" dataKey="revenue" name="Revenue" stroke="#173f6b" strokeWidth={3} dot={{ r: 3, fill: "#173f6b" }} activeDot={{ r: 5 }} connectNulls />
+                    <Line yAxisId="net" type="monotone" dataKey="netIncome" name="Net income" stroke="#e5ad3b" strokeWidth={3} dot={{ r: 3, fill: "#e5ad3b" }} activeDot={{ r: 5 }} connectNulls />
+                  </ComposedChart>
+                </ResponsiveContainer>
               </div>
             </article>
           </div>
@@ -908,75 +1092,133 @@ function Revenue() {
             <article className="revenue-dashboard-card">
               <h2>Revenue by business line</h2>
               <p className="subheading">Recruitment, franchisee and job portal contribution</p>
-              <div className="revenue-bars revenue-business-bars">
-                {financialYears.map((year) => {
-                  const values = [getNumber(revenue["Recruitment Revenue"]?.[year]), getNumber(revenue["Franchisee Revenue"]?.[year]), getNumber(revenue["Job portal Revenue"]?.[year])];
-                  const total = Math.max(1, ...financialYears.map((item) => revenueTotals[item] || 0));
-                  return <div className="revenue-bar-group" key={year}>
-                    <div className="revenue-bar-pair revenue-stacked-pair" title={`${year}: ₹${formatNumber(revenueTotals[year])}`}>
-                      <span className="revenue-bar revenue-bar-income" style={{height:`${Math.max(2, values[0] / total * 145)}px`}} />
-                      <span className="revenue-bar revenue-bar-cost" style={{height:`${Math.max(2, values[1] / total * 145)}px`}} />
-                      <span className="revenue-bar revenue-bar-job" style={{height:`${Math.max(2, values[2] / total * 145)}px`}} />
-                    </div><small>{year.replace("FY ", "FY").slice(-2)}</small>
-                  </div>;
-                })}
+              <div className="revenue-chart-frame revenue-chart-frame-medium">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartYears} margin={{ top: 12, right: 8, left: 0, bottom: 4 }}>
+                    <CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="shortLabel" tick={{ fill: "#667991", fontSize: 10 }} axisLine={{ stroke: "#cbd5e1" }} tickLine={false} />
+                    <YAxis tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#667991", fontSize: 9 }} axisLine={false} tickLine={false} width={52} />
+                    <Tooltip formatter={(value, name) => [formatChartAmount(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #dbe3ee", fontSize: 12 }} />
+                    <Legend wrapperStyle={{ fontSize: 10, paddingTop: 8 }} />
+                    <Bar dataKey="recruitment" name="Recruitment" stackId="business" fill="#173f6b" />
+                    <Bar dataKey="franchisee" name="Franchisee" stackId="business" fill="#e5ad3b" />
+                    <Bar dataKey="jobPortal" name="Job portal" stackId="business" fill="#4c9b91" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
               <div className="revenue-chart-legend"><span>Recruitment</span><span>Franchisee</span><span>Job portal</span></div>
             </article>
             <article className="revenue-dashboard-card">
               <h2>Net income margin</h2>
               <p className="subheading">Net income as a share of total revenue</p>
-              <div className="revenue-margin-list">
-                {financialYears.map((year) => {
-                  const margin = revenueTotals[year] ? (netIncome[year] / revenueTotals[year]) * 100 : 0;
-                  return <div className="revenue-margin-row" key={year}><span>{year}</span><div><i style={{width:`${Math.max(0,Math.min(100,margin))}%`}} /></div><b>{margin.toFixed(1)}%</b></div>;
-                })}
+              <div className="revenue-chart-frame revenue-chart-frame-medium">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={chartYears} margin={{ top: 14, right: 12, left: 4, bottom: 4 }}>
+                    <CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="shortLabel" tick={{ fill: "#667991", fontSize: 10 }} axisLine={{ stroke: "#cbd5e1" }} tickLine={false} />
+                    <YAxis tickFormatter={(value) => `${value}%`} tick={{ fill: "#667991", fontSize: 9 }} axisLine={false} tickLine={false} width={42} />
+                    <Tooltip formatter={(value) => [formatChartPercent(value), "Net income margin"]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #dbe3ee", fontSize: 12 }} />
+                    <Line type="monotone" dataKey="netMargin" name="Net income margin" stroke="#28a18c" strokeWidth={3} dot={{ r: 3, fill: "#28a18c" }} activeDot={{ r: 5 }} connectNulls />
+                  </LineChart>
+                </ResponsiveContainer>
               </div>
             </article>
           </div>
-          <div className="revenue-overview-footer"><span>Financial years are loaded from the existing Supabase revenue table.</span><button type="button" onClick={() => setActiveTab("data")}>Open Financial Data →</button></div>
+          <div className="revenue-overview-grid revenue-insight-grid">
+            <article className="revenue-dashboard-card">
+              <h2>Are costs under control?</h2>
+              <p className="subheading">Latest selected year · costs as a share of revenue</p>
+              {(() => {
+                const year = focusYear;
+                const base = year ? revenueTotals[year] || 0 : 0;
+                const ratios = [
+                  ["Salary", year ? salaryTotals[year] || 0 : 0, "#2f6f9f"],
+                  ["Direct + other expenditure", year ? expenditureTotals[year] || 0 : 0, "#e6a52e"],
+                ];
+                const ratioData = ratios.map(([label, amount, color]) => ({ label, ratio: base > 0 ? (amount / base) * 100 : 0, color }));
+                return <div className="revenue-chart-frame revenue-cost-chart-frame"><ResponsiveContainer width="100%" height="100%"><BarChart data={ratioData} layout="vertical" margin={{ top: 8, right: 18, left: 10, bottom: 8 }}><CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" horizontal={false} /><XAxis type="number" domain={[0, "auto"]} tickFormatter={(value) => `${value}%`} tick={{ fill: "#667991", fontSize: 10 }} axisLine={{ stroke: "#cbd5e1" }} tickLine={false} /><YAxis type="category" dataKey="label" width={130} tick={{ fill: "#526b86", fontSize: 10 }} axisLine={false} tickLine={false} /><Tooltip formatter={(value) => [formatChartPercent(value), "Share of revenue"]} contentStyle={{ borderRadius: 9, border: "1px solid #dbe3ee", fontSize: 12 }} /><Bar dataKey="ratio" name="Share of revenue" radius={[0, 5, 5, 0]} maxBarSize={24}>{ratioData.map((item) => <Cell key={item.label} fill={item.color} />)}</Bar></BarChart></ResponsiveContainer></div>;
+              })()}
+            </article>
+            <article className="revenue-dashboard-card">
+              <h2>What needs attention?</h2>
+              <p className="subheading">Checks generated from entered figures, not AI.</p>
+              <ul className="revenue-findings-list">
+                <li>{focusYear && revenueTotals[focusYear] > 0 ? `Revenue recorded for ${focusYear}: ₹${formatCompact(revenueTotals[focusYear])}.` : "Enter revenue figures to activate the financial insights."}</li>
+                <li>{focusYear && netIncome[focusYear] < 0 ? "Net income is negative; review expenditure and salary totals." : "Review the cost ratios against the previous financial year before drawing conclusions."}</li>
+                <li>Forecast values are estimates and remain separate from actual financial records.</li>
+              </ul>
+            </article>
+          </div>
+          <div className="revenue-data-check-strip">
+            <strong>Data completeness</strong>
+            <span>{financialYears.length} financial years loaded</span>
+            <span>{checkRevenueFields().allFieldsFilled ? "Required Revenue, Expenditure and Salary fields complete" : "Some required Revenue, Expenditure or Salary fields are incomplete"}</span>
+          </div>
+          <div className="revenue-overview-footer"><span>Financial years are loaded dynamically from the existing Supabase revenue table.</span><button type="button" onClick={() => setActiveTab("data")}>Open Financial Data →</button></div>
         </section>
       )}
 
       {activeTab === "forecast" && (
         <section className="revenue-forecast-screen">
-          <div className="revenue-forecast-notice">Estimates only. Forecasts use the latest available actual year and its current net-income margin; they are not saved as actual financial records.</div>
-          <div className="revenue-scenario-controls"><span>Scenario</span>{["low", "base", "high"].map((scenario) => <button key={scenario} className={forecastScenario === scenario ? "active" : ""} onClick={() => setForecastScenario(scenario)}>{scenario[0].toUpperCase() + scenario.slice(1)}</button>)}</div>
+          <div className="revenue-forecast-notice"><strong>Forecast estimates only.</strong> The model uses the historical growth of each revenue line and historical cost-to-revenue ratios. Forecast values are not saved as actual financial records. No AI or ML is used.</div>
+          <div className="revenue-scenario-controls"><span>Scenario</span>{["low", "base", "high"].map((scenario) => <button type="button" key={scenario} className={forecastScenario === scenario ? "active" : ""} onClick={() => setForecastScenario(scenario)}>{scenario[0].toUpperCase() + scenario.slice(1)}</button>)}</div>
           {(() => {
-            const lastYear = financialYears[financialYears.length - 1];
-            const start = Number(String(lastYear || "").match(/\d{4}/)?.[0] || new Date().getFullYear());
-            const lastRevenue = lastYear ? revenueTotals[lastYear] || 0 : 0;
-            const lastNet = lastYear ? netIncome[lastYear] || 0 : 0;
-            const margin = lastRevenue ? lastNet / lastRevenue : 0;
-            const forecastYears = [start + 1, start + 2].map((year) => `FY ${year}-${year + 1}`);
-            const growth = forecastScenario === "low" ? 0.10 : forecastScenario === "high" ? 0.20 : 0.15;
-            return <div className="revenue-forecast-grid">{forecastYears.map((year, index) => {
-              const projectedRevenue = lastRevenue * Math.pow(1 + growth, index + 1);
-              const projectedNet = projectedRevenue * margin;
-              return <article className="revenue-dashboard-card" key={year}><span className="revenue-modal-eyebrow">FORECAST</span><h2>{year}</h2><div className="revenue-forecast-metric"><small>Estimated revenue</small><strong>₹{formatCompact(projectedRevenue)}</strong></div><div className="revenue-forecast-metric"><small>Estimated net income</small><strong>₹{formatCompact(projectedNet)}</strong></div><p>{forecastScenario[0].toUpperCase() + forecastScenario.slice(1)} case: {(growth * 100).toFixed(0)}% annual revenue growth, using the latest actual net-income margin.</p></article>;
-            })}</div>;
-          })()}
-          <div className="revenue-forecast-lower-grid">
-            <article className="revenue-dashboard-card">
-              <h2>Outlook</h2>
-              <p className="subheading">Five-year actual trend with two-year estimate</p>
-              <div className="revenue-forecast-bars">
-                {financialYears.map((year) => <div key={year} className="revenue-forecast-bar-item"><i style={{height:`${Math.max(4, (revenueTotals[year] / Math.max(1,...financialYears.map(y=>revenueTotals[y]||0))) * 100)}%`}} /><span>{year.slice(-2)}</span></div>)}
-                <div className="revenue-forecast-bar-item projected"><i style={{height:"82%"}} /><span>+1</span></div>
-                <div className="revenue-forecast-bar-item projected"><i style={{height:"94%"}} /><span>+2</span></div>
+            const latestYear = financialYears[financialYears.length - 1];
+            const latestStart = Number(String(latestYear || "").match(/\d{4}/)?.[0] || new Date().getFullYear());
+            const scenarioAdjustment = forecastScenario === "low" ? -0.05 : forecastScenario === "high" ? 0.05 : 0;
+            const lines = ["Recruitment Revenue", "Franchisee Revenue", "Job portal Revenue"];
+            const historyGrowth = (row) => {
+              const first = getNumber(revenue[row]?.[financialYears[0]]);
+              const last = getNumber(revenue[row]?.[latestYear]);
+              const steps = Math.max(1, financialYears.length - 1);
+              if (first <= 0 || last < 0 || financialYears.length < 2) return 0;
+              return Math.max(-0.5, Math.min(0.5, Math.pow(last / first, 1 / steps) - 1));
+            };
+            const baseGrowth = lines.map((row, index) => {
+              const override = forecastGrowthOverrides[row];
+              return override === undefined || override === "" ? historyGrowth(row) : Math.max(-0.5, Math.min(0.5, Number(override) / 100));
+            });
+            const latestRevenue = latestYear ? revenueTotals[latestYear] || 0 : 0;
+            const latestInterest = latestYear ? interestReceivedTotals[latestYear] || 0 : 0;
+            const latestCosts = latestYear ? (expenditureTotals[latestYear] || 0) + (salaryTotals[latestYear] || 0) : 0;
+            const historicalCostRatio = latestRevenue > 0 ? latestCosts / latestRevenue : 0;
+            const costRatio = forecastCostRatioOverride === "" ? historicalCostRatio : Math.max(0, Math.min(2, Number(forecastCostRatioOverride) / 100));
+            const interestRatio = latestRevenue > 0 ? latestInterest / latestRevenue : 0;
+            const latestNet = latestYear ? netIncome[latestYear] || 0 : 0;
+            const projections = [1, 2].map((step) => {
+              const forecastYearStart = latestStart + step;
+              const year = `FY ${forecastYearStart}-${forecastYearStart + 1}`;
+              const projectedLines = lines.map((row, index) => getNumber(revenue[row]?.[latestYear]) * Math.pow(1 + Math.max(-0.5, baseGrowth[index] + scenarioAdjustment), step));
+              const projectedRevenue = projectedLines.reduce((sum, amount) => sum + amount, 0);
+              const projectedCosts = projectedRevenue * costRatio;
+              const projectedInterest = projectedRevenue * interestRatio;
+              const projectedNet = projectedRevenue - projectedCosts + projectedInterest;
+              return { year, projectedLines, projectedRevenue, projectedCosts, projectedInterest, projectedNet };
+            });
+            const forecastChartData = [
+              ...financialYears.map((year, index) => ({ label: year.match(/(\d{4})-(\d{4})/)?.[2]?.slice(-2) || year, year, actualRevenue: revenueTotals[year] || 0, actualNet: netIncome[year] || 0, forecastRevenue: index === financialYears.length - 1 ? revenueTotals[year] || 0 : null, forecastNet: index === financialYears.length - 1 ? netIncome[year] || 0 : null })),
+              ...projections.map((item) => ({ label: item.year.match(/(\d{4})-(\d{4})/)?.[2]?.slice(-2) || item.year, year: item.year, actualRevenue: null, actualNet: null, forecastRevenue: item.projectedRevenue, forecastNet: item.projectedNet })),
+            ];
+            return <>
+              <div className="revenue-forecast-grid">{projections.map((item) => <article className="revenue-dashboard-card" key={item.year}><span className="revenue-modal-eyebrow">ESTIMATE · {forecastScenario.toUpperCase()} CASE</span><h2>{item.year}</h2><div className="revenue-forecast-metric"><small>Estimated revenue</small><strong>₹{formatCompact(item.projectedRevenue)}</strong></div><div className="revenue-forecast-metric"><small>Estimated net income</small><strong>₹{formatCompact(item.projectedNet)}</strong></div><p>Calculated from each business line's historical CAGR and the latest actual cost and interest ratios.</p></article>)}</div>
+              <div className="revenue-forecast-lower-grid">
+                <article className="revenue-dashboard-card revenue-chart-card"><h2>Actuals and two-year forecast</h2><p className="subheading">Solid lines show actuals; dashed lines show scenario estimates.</p><div className="revenue-chart-frame revenue-chart-frame-tall"><ResponsiveContainer width="100%" height="100%"><ComposedChart data={forecastChartData} margin={{ top: 12, right: 12, left: 2, bottom: 4 }}><CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" tick={{ fill: "#667991", fontSize: 10 }} axisLine={{ stroke: "#cbd5e1" }} tickLine={false} /><YAxis yAxisId="revenue" tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#667991", fontSize: 9 }} axisLine={false} tickLine={false} width={52} /><YAxis yAxisId="net" orientation="right" tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#667991", fontSize: 9 }} axisLine={false} tickLine={false} width={48} /><Tooltip formatter={(value, name) => [formatChartAmount(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #dbe3ee", fontSize: 12 }} /><Legend wrapperStyle={{ fontSize: 10, paddingTop: 8 }} /><Line yAxisId="revenue" type="monotone" dataKey="actualRevenue" name="Actual revenue" stroke="#173f6b" strokeWidth={3} dot={{ r: 3 }} connectNulls={false} /><Line yAxisId="revenue" type="monotone" dataKey="forecastRevenue" name="Forecast revenue" stroke="#173f6b" strokeWidth={3} strokeDasharray="7 5" dot={{ r: 4, fill: "#e5ad3b", stroke: "#173f6b" }} connectNulls /><Line yAxisId="net" type="monotone" dataKey="actualNet" name="Actual net income" stroke="#28a18c" strokeWidth={2.5} dot={{ r: 3 }} connectNulls={false} /><Line yAxisId="net" type="monotone" dataKey="forecastNet" name="Forecast net income" stroke="#28a18c" strokeWidth={2.5} strokeDasharray="7 5" dot={{ r: 4, fill: "#e5ad3b", stroke: "#28a18c" }} connectNulls /></ComposedChart></ResponsiveContainer></div></article>
+                <article className="revenue-dashboard-card"><h2>Forecast assumptions</h2><p className="subheading">Derived from the actual figures entered in the Revenue module.</p><div className="revenue-assumption-table"><div><b>Editable assumption</b><b>Annual rate</b></div>{lines.map((row, index) => <label className="revenue-assumption-input-row" key={row}><span>{row.replace(" Revenue", "")} growth (historical CAGR default)</span><input type="number" min="-50" max="50" step="0.5" value={forecastGrowthOverrides[row] ?? (baseGrowth[index] * 100).toFixed(1)} onChange={(event) => setForecastGrowthOverrides((previous) => ({...previous, [row]: event.target.value}))} /></label>)}<label className="revenue-assumption-input-row"><span>Expenditure + salary / revenue</span><input type="number" min="0" max="200" step="0.5" value={forecastCostRatioOverride === "" ? (historicalCostRatio * 100).toFixed(1) : forecastCostRatioOverride} onChange={(event) => setForecastCostRatioOverride(event.target.value)} /></label><div><span>Scenario adjustment</span><strong>{scenarioAdjustment >= 0 ? "+" : ""}{(scenarioAdjustment * 100).toFixed(0)} percentage points</strong></div><div><span>Interest / revenue</span><strong>{(interestRatio * 100).toFixed(1)}%</strong></div><div><span>Latest actual net income</span><strong>₹{formatCompact(latestNet)}</strong></div><div><span>Forecast horizon</span><strong>2 years</strong></div><p>Defaults come from historical CAGR and latest actual cost ratios. Change an assumption to test a different scenario.</p></div></article>
               </div>
-              <div className="revenue-chart-legend"><span>Actual revenue</span><span>Forecast estimate</span></div>
-            </article>
-            <article className="revenue-dashboard-card">
-              <h2>Assumptions</h2>
-              <p className="subheading">Scenario growth assumptions used for this estimate</p>
-              <div className="revenue-assumption-table"><div><b>Assumption</b><b>Value</b></div><div><span>Annual revenue growth</span><strong>{forecastScenario === "low" ? "10%" : forecastScenario === "high" ? "20%" : "15%"}</strong></div><div><span>Net income margin</span><strong>{financialYears.length && revenueTotals[financialYears[financialYears.length-1]] ? `${((netIncome[financialYears[financialYears.length-1]] / revenueTotals[financialYears[financialYears.length-1]])*100).toFixed(1)}%` : "—"}</strong></div><div><span>Forecast period</span><strong>2 years</strong></div><div><span>Data basis</span><strong>Latest actual year</strong></div></div>
-            </article>
-          </div>
+              <article className="revenue-dashboard-card revenue-forecast-table-card"><h2>Forecast by business line</h2><div className="revenue-table-wrapper"><table className="revenue-table"><thead><tr><th>Business line</th>{projections.map((item) => <th key={item.year}>{item.year}</th>)}</tr></thead><tbody>{lines.map((row, index) => <tr key={row}><td>{row}</td>{projections.map((item) => <td key={item.year}>₹{formatCompact(item.projectedLines[index])}</td>)}</tr>)}<tr className="total-row"><td>Total projected revenue</td>{projections.map((item) => <td key={item.year}>₹{formatCompact(item.projectedRevenue)}</td>)}</tr></tbody></table></div></article>
+            </>;
+          })()}
         </section>
       )}
 
       {activeTab === "data" && <>
+      <div className="revenue-data-toolbar">
+        <div><strong>Financial years</strong><small>Choose one year or view all years together.</small></div>
+        <select aria-label="Financial year filter" value={dataYearFilter} onChange={(event) => setDataYearFilter(event.target.value)}>
+          <option value="all">All years</option>
+          {displayYears.map((year) => <option key={year} value={year}>{year}</option>)}
+        </select>
+      </div>
       {/* REVENUE */}
       <div className="revenue-section">
         <div className="revenue-section-header">
@@ -996,7 +1238,7 @@ function Revenue() {
 
               <tr className="total-row">
                 <td>Total Revenue</td>
-                {financialYears.map((year) => (
+                {displayYears.map((year) => (
                   <td key={year}>
                     {formatNumber(revenueTotals[year])}
                   </td>
@@ -1026,7 +1268,7 @@ function Revenue() {
 
               <tr className="total-row">
                 <td>Total Expenditure</td>
-                {financialYears.map((year) => (
+                {displayYears.map((year) => (
                   <td key={year}>
                     {formatNumber(expenditureTotals[year])}
                   </td>
@@ -1056,7 +1298,7 @@ function Revenue() {
 
               <tr className="total-row">
                 <td>Total Salary</td>
-                {financialYears.map((year) => (
+                {displayYears.map((year) => (
                   <td key={year}>
                     {formatNumber(salaryTotals[year])}
                   </td>
@@ -1086,7 +1328,7 @@ function Revenue() {
 
               <tr className="total-row">
                 <td>Total Interest Received</td>
-                {financialYears.map((year) => (
+                {displayYears.map((year) => (
                   <td key={year}>
                     {formatNumber(interestReceivedTotals[year])}
                   </td>
@@ -1130,7 +1372,7 @@ function Revenue() {
 
               <tr className="total-row">
                 <td>Total Final Revenue</td>
-                {financialYears.map((year) => (
+                {displayYears.map((year) => (
                   <td key={year}>
                     {formatNumber(finalRevenue.Total[year])}
                   </td>
@@ -1156,7 +1398,7 @@ function Revenue() {
 
               <tr className="net-income-row">
                 <td>Net Income</td>
-                {financialYears.map((year) => (
+                {displayYears.map((year) => (
                   <td key={year}>
                     {formatNumber(netIncome[year])}
                   </td>
@@ -1181,7 +1423,7 @@ function Revenue() {
               <tr>
                 <td>TDS</td>
 
-                {financialYears.map((year) => (
+                {displayYears.map((year) => (
                   <td key={year}>
                     <AmountInput
                       value={tds?.[year] ?? ""}
@@ -1196,7 +1438,7 @@ function Revenue() {
                 <tr key={row}>
                   <td>{row}</td>
 
-                  {financialYears.map((year) => (
+                  {displayYears.map((year) => (
                     <td key={year}>
                       <AmountInput
                         value={
@@ -1215,7 +1457,7 @@ function Revenue() {
               <tr className="net-income-row">
                 <td>Net Amount</td>
 
-                {financialYears.map((year) => (
+                {displayYears.map((year) => (
                   <td
                     key={year}
                     className="calculated-breakdown-value"
