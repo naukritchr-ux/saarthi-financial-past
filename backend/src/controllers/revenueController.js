@@ -19,13 +19,15 @@ const supabase =
 
 const TABLE_NAME = "revenue";
 
-const FINANCIAL_YEARS = [
-  "FY 2021-2022",
-  "FY 2022-2023",
-  "FY 2023-2024",
-  "FY 2024-2025",
-  "FY 2025-2026",
-];
+// Financial years are read from the existing revenue table.
+// Do not maintain a second hardcoded year list in the application.
+function sortFinancialYears(years) {
+  return [...new Set((years || []).filter(Boolean))].sort((a, b) => {
+    const startA = Number(String(a).match(/\d{4}/)?.[0] || 0);
+    const startB = Number(String(b).match(/\d{4}/)?.[0] || 0);
+    return startA - startB;
+  });
+}
 
 const REVENUE_ROWS = [
   "Recruitment Revenue",
@@ -72,13 +74,13 @@ function roundToTwo(value) {
   return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
 
-function createInitialRowData(rows) {
+function createInitialRowData(rows, financialYears = []) {
   const result = {};
 
   rows.forEach((row) => {
     result[row] = {};
 
-    FINANCIAL_YEARS.forEach((year) => {
+    financialYears.forEach((year) => {
       result[row][year] = "";
     });
   });
@@ -86,31 +88,31 @@ function createInitialRowData(rows) {
   return result;
 }
 
-function createYearValues() {
+function createYearValues(financialYears = []) {
   const result = {};
 
-  FINANCIAL_YEARS.forEach((year) => {
+  financialYears.forEach((year) => {
     result[year] = "";
   });
 
   return result;
 }
 
-function createEmptyRevenueData() {
+function createEmptyRevenueData(financialYears = []) {
   return {
-    revenue: createInitialRowData(REVENUE_ROWS),
-    expenditure: createInitialRowData(EXPENDITURE_ROWS),
-    salary: createInitialRowData(SALARY_ROWS),
-    interestReceived: createInitialRowData(INCOME_ROWS),
+    revenue: createInitialRowData(REVENUE_ROWS, financialYears),
+    expenditure: createInitialRowData(EXPENDITURE_ROWS, financialYears),
+    salary: createInitialRowData(SALARY_ROWS, financialYears),
+    interestReceived: createInitialRowData(INCOME_ROWS, financialYears),
 
     netIncomeBreakdown: {
-      Director: createYearValues(),
-      "Key Expenses": createYearValues(),
-      "Lead Generation": createYearValues(),
+      Director: createYearValues(financialYears),
+      "Key Expenses": createYearValues(financialYears),
+      "Lead Generation": createYearValues(financialYears),
     },
 
-    tds: createYearValues(),
-    netAmount: createYearValues(),
+    tds: createYearValues(financialYears),
+    netAmount: createYearValues(financialYears),
     isSaved: false,
   };
 }
@@ -207,8 +209,8 @@ function calculateNetIncomeForYear(
    DATABASE ROWS -> FRONTEND DATA
 ========================================================= */
 
-function convertDatabaseRowsToFrontend(rows) {
-  const result = createEmptyRevenueData();
+function convertDatabaseRowsToFrontend(rows, financialYears) {
+  const result = createEmptyRevenueData(financialYears);
 
   if (!Array.isArray(rows)) {
     return result;
@@ -217,7 +219,7 @@ function convertDatabaseRowsToFrontend(rows) {
   rows.forEach((row) => {
     const year = row.financial_year;
 
-    if (!FINANCIAL_YEARS.includes(year)) {
+    if (!financialYears.includes(year)) {
       return;
     }
 
@@ -301,7 +303,7 @@ function convertDatabaseRowsToFrontend(rows) {
 
   requiredSections.forEach((section) => {
     Object.values(section).forEach((row) => {
-      FINANCIAL_YEARS.forEach((year) => {
+      financialYears.forEach((year) => {
         allRequiredValues.push(row[year]);
       });
     });
@@ -350,11 +352,13 @@ async function getRevenueData(req, res) {
     }
 
     const rows = data || [];
+    const financialYears = sortFinancialYears(rows.map((row) => row.financial_year));
 
     return res.status(200).json({
       success: true,
       exists: rows.length > 0,
-      data: convertDatabaseRowsToFrontend(rows),
+      years: financialYears,
+      data: convertDatabaseRowsToFrontend(rows, financialYears),
       count: rows.length,
     });
   } catch (error) {
@@ -444,8 +448,9 @@ async function saveRevenueData(req, res) {
       }
     });
 
-    // Save each financial year.
-    for (const year of FINANCIAL_YEARS) {
+    // Save only years that already exist in the revenue table.
+    const financialYears = sortFinancialYears((existingRows || []).map((row) => row.financial_year));
+    for (const year of financialYears) {
       const calculated = calculateNetIncomeForYear(
         year,
         revenue,
@@ -623,7 +628,8 @@ async function saveRevenueData(req, res) {
     return res.status(200).json({
       success: true,
       message: "Revenue data saved successfully.",
-      data: convertDatabaseRowsToFrontend(rows),
+      years: sortFinancialYears(rows.map((row) => row.financial_year)),
+      data: convertDatabaseRowsToFrontend(rows, sortFinancialYears(rows.map((row) => row.financial_year))),
       count: rows.length,
     });
   } catch (error) {
@@ -638,10 +644,67 @@ async function saveRevenueData(req, res) {
 }
 
 /* =========================================================
+   ADD FINANCIAL YEAR
+   POST /api/revenue/years
+   Creates a zero-initialized row in the existing revenue table.
+========================================================= */
+async function addFinancialYear(req, res) {
+  try {
+    if (!supabase) {
+      return res.status(500).json({ success: false, message: "Supabase configuration is missing." });
+    }
+
+    const financialYear = String(req.body?.financial_year || "").trim();
+    const match = financialYear.match(/^FY\s*(\d{4})-(\d{4})$/i);
+    if (!match || Number(match[2]) !== Number(match[1]) + 1) {
+      return res.status(400).json({ success: false, message: "Enter a valid financial year, for example FY 2026-2027." });
+    }
+
+    const { data: existing, error: lookupError } = await supabase
+      .from(TABLE_NAME).select("id, financial_year").eq("financial_year", `FY ${match[1]}-${match[2]}`).maybeSingle();
+    if (lookupError) throw lookupError;
+    if (existing) {
+      return res.status(409).json({ success: false, message: "This financial year already exists." });
+    }
+
+    const year = `FY ${match[1]}-${match[2]}`;
+    const now = new Date().toISOString();
+    const newRow = {
+      financial_year: year,
+      recruitment_revenue: 0, franchisee_revenue: 0, job_portal_revenue: 0,
+      recruitment_expenditure: 0, franchisee_expenditure: 0, job_portal_expenditure: 0,
+      other_expenses: 0, depreciation: 0, income_tax_amount: 0,
+      recruitment_salary: 0, franchisee_salary: 0, director_salary: 0, key_executive_salary: 0,
+      interest_received: 0, tds: 0, director: 0, key_expenses: 0, lead_generation: 0, net_amount: 0,
+      created_at: now, updated_at: now,
+    };
+
+    const { data, error } = await supabase.from(TABLE_NAME).insert(newRow).select("*").single();
+    if (error) throw error;
+
+    const { data: allRows, error: readError } = await supabase.from(TABLE_NAME).select("*").order("id", { ascending: true });
+    if (readError) throw readError;
+    const years = sortFinancialYears((allRows || []).map((row) => row.financial_year));
+
+    return res.status(201).json({
+      success: true,
+      message: `${year} added successfully.`,
+      years,
+      data: convertDatabaseRowsToFrontend(allRows || [], years),
+      record: data,
+    });
+  } catch (error) {
+    console.error("ADD FINANCIAL YEAR ERROR:", error);
+    return res.status(500).json({ success: false, message: error.message || "Unable to add financial year." });
+  }
+}
+
+/* =========================================================
    EXPORT CONTROLLER FUNCTIONS
 ========================================================= */
 
 module.exports = {
   getRevenueData,
   saveRevenueData,
+  addFinancialYear,
 };

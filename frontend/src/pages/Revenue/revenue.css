@@ -722,3 +722,199 @@
     animation: none;
   }
 }
+
+/* Dynamic financial-year workspace */
+.revenue-page-heading-row{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.revenue-add-year-button{border:0;border-radius:8px;padding:11px 18px;background:#c99e24;color:#102842;font-weight:700;cursor:pointer}
+.revenue-add-year-button:disabled{opacity:.6;cursor:not-allowed}
+.revenue-tabs{display:flex;gap:8px;border-bottom:1px solid #e6e1d4;margin:18px 0 22px;overflow-x:auto}
+.revenue-tabs button{border:0;background:transparent;padding:13px 18px;color:#64748b;font-weight:650;white-space:nowrap;cursor:pointer;border-bottom:3px solid transparent}
+.revenue-tabs button.active{color:#102842;border-bottom-color:#c99e24}
+.revenue-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}
+.revenue-kpi-card,.revenue-dashboard-card{background:#fff;border:1px solid #e8e3d8;border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(16,40,66,.04)}
+.revenue-kpi-card{display:flex;flex-direction:column;gap:8px;color:#64748b;font-size:13px}
+.revenue-kpi-card strong{font-size:26px;color:#102842}
+.revenue-kpi-card small{color:#8b94a3}
+.revenue-kpi-card.dark{background:#102842;border-color:#102842}.revenue-kpi-card.dark strong,.revenue-kpi-card.dark span,.revenue-kpi-card.dark small{color:#fff}
+.revenue-overview-grid{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}
+.revenue-dashboard-card h2{font-size:18px;color:#102842;margin:0 0 18px}
+.revenue-bars{height:205px;display:flex;align-items:flex-end;justify-content:space-around;gap:12px;border-bottom:1px solid #e5e7eb;padding:10px 4px 0}
+.revenue-bar-group{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;min-width:0;flex:1}
+.revenue-bar-pair{height:170px;display:flex;align-items:flex-end;gap:5px}
+.revenue-bar{width:17px;border-radius:5px 5px 0 0;min-height:2px}.revenue-bar-income{background:#102f50}.revenue-bar-cost{background:#d3ad3b}
+.revenue-bar-group small{font-size:10px;color:#64748b;white-space:nowrap}
+.revenue-chart-legend{display:flex;gap:18px;margin-top:14px;color:#64748b;font-size:12px}.revenue-chart-legend span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#102f50;margin-right:6px}.revenue-chart-legend span+span:before{background:#d3ad3b}
+.revenue-summary-list{display:flex;flex-direction:column;gap:0}.revenue-summary-list>div{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:13px 0;border-bottom:1px solid #edf0f3;font-size:12px}.revenue-summary-list b{grid-column:1/-1;color:#102842}.revenue-summary-list span{color:#64748b}.revenue-summary-list strong{color:#102842;text-align:right}
+.revenue-overview-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:16px;padding:14px 18px;background:#f8f5eb;border-radius:10px;color:#64748b;font-size:12px}.revenue-overview-footer button{border:0;background:transparent;color:#102f50;font-weight:700;cursor:pointer}
+.revenue-forecast-notice{padding:14px 18px;border:1px solid #efd79b;background:#fff8e8;border-radius:9px;color:#805d0c;margin-bottom:18px;font-size:13px}
+.revenue-forecast-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.revenue-forecast-metric{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid #edf0f3}.revenue-forecast-metric small{color:#64748b}.revenue-forecast-metric strong{font-size:20px;color:#102842}.revenue-forecast-grid p{font-size:12px;color:#7b8492;line-height:1.5;margin:14px 0 0}
+.revenue-add-year-modal{position:relative;width:min(480px,calc(100vw - 32px));background:#fffdf8;border-radius:14px;padding:28px;box-shadow:0 18px 60px rgba(0,0,0,.22)}.revenue-modal-close{position:absolute;right:16px;top:12px;border:0;background:transparent;font-size:25px;color:#64748b;cursor:pointer}.revenue-modal-eyebrow{font-size:11px;letter-spacing:1.2px;font-weight:800;color:#b18a1b}.revenue-add-year-modal h2{margin:6px 0;color:#102842;font-size:23px}.revenue-add-year-modal p{color:#64748b;font-size:13px;line-height:1.5;margin:0 0 22px}.revenue-add-year-modal label{display:block;color:#102842;font-weight:650;font-size:13px;margin-bottom:8px}.revenue-modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:24px}
+@media(max-width:900px){.revenue-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.revenue-overview-grid{grid-template-columns:1fr}}
+@media(max-width:600px){.revenue-page-heading-row{align-items:flex-start;flex-direction:column}.revenue-kpi-grid,.revenue-forecast-grid{grid-template-columns:1fr}.revenue-overview-footer{align-items:flex-start;flex-direction:column}}
+.revenue-header-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.revenue-secondary-action{border:1px solid #d9dfeb;background:#fff;color:#102842;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer}.revenue-add-year-tab{margin-left:auto;color:#9a7616!important}.revenue-scenario-controls{display:flex;align-items:center;gap:8px;margin:0 0 16px;color:#64748b;font-size:13px}.revenue-scenario-controls button{border:1px solid #e0e4eb;background:#fff;padding:8px 15px;border-radius:7px;color:#64748b;cursor:pointer}.revenue-scenario-controls button.active{background:#102842;color:#fff;border-color:#102842}
+
+/* Reference layout: financial ledger workspace and right-side year drawer */
+.revenue-page { background: #f4f7fc; color: #102b50; }
+.revenue-page-heading-row { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.revenue-header-actions { display:flex; align-items:center; gap:10px; }
+.revenue-tabs { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin: 4px 0 18px; padding: 8px 10px; background:#fff; border:1px solid #dce6f2; border-radius:12px; box-shadow:0 2px 8px rgba(16,43,80,.04); }
+.revenue-tabs button { border:0; border-radius:8px; padding:10px 15px; background:transparent; color:#355477; font-weight:650; cursor:pointer; }
+.revenue-tabs button.active { color:#0b2b52; background:#eaf2fc; box-shadow:inset 0 -2px #e7a92e; }
+.revenue-tabs .revenue-add-year-tab { margin-left:auto; color:#12365e; background:#fff6e5; }
+.revenue-overview-screen, .revenue-forecast-screen { display:flex; flex-direction:column; gap:16px; }
+.revenue-kpi-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+.revenue-kpi-card, .revenue-dashboard-card { background:#fff; border:1px solid #dce6f2; border-radius:12px; padding:17px; box-shadow:0 3px 10px rgba(16,43,80,.05); }
+.revenue-kpi-card { display:flex; flex-direction:column; gap:8px; }
+.revenue-kpi-card span { color:#58708c; font-size:12px; font-weight:700; text-transform:uppercase; }
+.revenue-kpi-card strong { color:#12365e; font-size:24px; }
+.revenue-kpi-card small { color:#71849a; }
+.revenue-kpi-card.dark { background:#09294e; border-color:#09294e; }
+.revenue-kpi-card.dark span, .revenue-kpi-card.dark strong, .revenue-kpi-card.dark small { color:#fff; }
+.revenue-overview-grid { display:grid; grid-template-columns:1.15fr .85fr; gap:14px; }
+.revenue-dashboard-card h2 { margin:0 0 14px; font-size:16px; color:#15385f; }
+.revenue-bars { min-height:190px; display:flex; align-items:flex-end; justify-content:space-around; gap:12px; padding:16px 8px 4px; border-bottom:1px solid #e5edf6; }
+.revenue-bar-group { display:flex; flex:1; flex-direction:column; align-items:center; gap:8px; color:#617892; font-size:11px; }
+.revenue-bar-pair { height:155px; display:flex; align-items:flex-end; gap:5px; }
+.revenue-bar { width:17px; min-height:2px; border-radius:4px 4px 0 0; display:block; }
+.revenue-bar-income { background:#123d6c; }
+.revenue-bar-cost { background:#e9b344; }
+.revenue-chart-legend { display:flex; gap:18px; margin-top:12px; color:#637b95; font-size:11px; }
+.revenue-chart-legend span:before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:#123d6c; margin-right:6px; }
+.revenue-chart-legend span+span:before { background:#e9b344; }
+.revenue-summary-list > div { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; padding:11px 0; border-bottom:1px solid #edf1f6; font-size:12px; }
+.revenue-summary-list > div strong { color:#0d3764; }
+.revenue-overview-footer { display:flex; justify-content:space-between; align-items:center; color:#71849a; font-size:12px; }
+.revenue-overview-footer button { border:0; background:transparent; color:#0b4b86; font-weight:700; cursor:pointer; }
+.revenue-forecast-notice { padding:12px 15px; background:#fff6e5; border:1px solid #f3d9a4; border-radius:9px; color:#79551b; font-size:12px; }
+.revenue-scenario-controls { display:flex; align-items:center; gap:8px; color:#4c6682; font-size:13px; }
+.revenue-scenario-controls button { padding:7px 15px; border:1px solid #d7e1ed; border-radius:7px; background:#fff; color:#25496f; cursor:pointer; }
+.revenue-scenario-controls button.active { background:#12365e; border-color:#12365e; color:#fff; }
+.revenue-forecast-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.revenue-forecast-metric { display:flex; justify-content:space-between; gap:10px; padding:13px 0; border-bottom:1px solid #edf1f6; }
+.revenue-forecast-metric small { color:#71849a; }
+.revenue-forecast-metric strong { color:#12365e; font-size:20px; }
+.revenue-drawer-overlay { position:fixed; inset:0; z-index:1000; display:flex; justify-content:flex-end; background:rgba(5,22,43,.38); }
+.revenue-add-year-drawer { position:relative; width:min(520px,94vw); height:100%; overflow-y:auto; box-sizing:border-box; padding:34px 30px; background:#fff; box-shadow:-12px 0 35px rgba(8,30,56,.18); display:flex; flex-direction:column; align-items:stretch; }
+.revenue-add-year-drawer h2 { margin:8px 0; color:#102f55; font-size:24px; }
+.revenue-add-year-drawer > p { color:#647a94; font-size:13px; line-height:1.6; }
+.revenue-add-year-drawer label { margin:24px 0 8px; color:#c28a1c; font-size:11px; font-weight:800; letter-spacing:.07em; }
+.revenue-add-year-drawer .revenue-input { min-width:0; height:44px; }
+.revenue-next-year-hint { margin:7px 0 0; font-size:11px !important; }
+.revenue-drawer-note { display:flex; flex-direction:column; gap:7px; margin-top:28px; padding:15px; border:1px solid #e1e9f2; border-radius:10px; background:#f7faff; color:#58708c; font-size:12px; line-height:1.5; }
+.revenue-drawer-note strong { color:#12365e; }
+.revenue-add-year-drawer .revenue-modal-actions { margin-top:auto; padding-top:30px; display:flex; justify-content:flex-end; gap:10px; }
+.revenue-add-year-drawer .revenue-modal-close { position:absolute; top:18px; right:20px; }
+@media (max-width:900px) { .revenue-kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .revenue-overview-grid { grid-template-columns:1fr; } }
+@media (max-width:600px) { .revenue-page-heading-row { align-items:flex-start; flex-direction:column; } .revenue-header-actions { width:100%; flex-wrap:wrap; } .revenue-kpi-grid, .revenue-forecast-grid { grid-template-columns:1fr; } .revenue-summary-list > div { grid-template-columns:1fr; } .revenue-overview-footer { align-items:flex-start; flex-direction:column; gap:8px; } }
+
+/* =========================================================
+   SAARTHI FINANCIAL LEDGER — REFERENCE DESIGN OVERRIDES
+   Keeps the application's existing global/sidebar layout intact.
+========================================================= */
+.revenue-page{background:#f2f6fc;color:#102b50;padding:18px 20px 28px;min-width:0;font-family:Inter,Arial,sans-serif}
+.revenue-page-header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:10px;padding:0 2px}
+.revenue-page-header h1{font-size:25px;color:#092b54;font-weight:750;letter-spacing:-.45px}
+.revenue-page-header p{font-size:12px;color:#55708e;margin-top:3px}
+.revenue-header-actions{display:flex;align-items:center;gap:9px}
+.revenue-header-actions button,.revenue-tabs button,.revenue-scenario-controls button{font-family:inherit;font-size:12px;font-weight:650;border-radius:8px;cursor:pointer;transition:.18s ease}
+.revenue-secondary-action,.revenue-edit-button{background:#fff;color:#12375f;border:1px solid #cbd9ec;padding:9px 14px;box-shadow:0 2px 5px #173b6310}
+.revenue-save-button{background:#082b55;color:#fff;border:1px solid #082b55;padding:9px 16px;box-shadow:0 3px 8px #082b5525}
+.revenue-secondary-action:hover,.revenue-edit-button:hover{border-color:#8daed4;background:#f8fbff}
+.revenue-save-button:hover{background:#124578}
+.revenue-tabs{display:flex;align-items:center;gap:18px;border-bottom:1px solid #dbe5f1;margin:8px 0 13px;padding:0 8px;min-height:34px}
+.revenue-tabs button{background:transparent;border:0;color:#486582;padding:9px 3px;border-radius:0;font-size:11px}
+.revenue-tabs button.active{color:#082e5c;border-bottom:2px solid #e5a928;font-weight:800}
+.revenue-tabs .revenue-add-year-tab{margin-left:auto;color:#a76b00}
+.revenue-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:10px}
+.revenue-kpi-card{position:relative;background:#fff;border:1px solid #d7e3f1;border-radius:10px;padding:13px 14px;box-shadow:0 3px 10px #173b6309;min-width:0}
+.revenue-kpi-card span{display:block;color:#5d7590;font-size:10px;font-weight:650;margin-bottom:6px}
+.revenue-kpi-card strong{display:block;color:#0b315e;font-size:22px;font-weight:800;line-height:1.1}
+.revenue-kpi-card small{display:block;color:#168b66;font-size:10px;margin-top:6px}
+.revenue-kpi-card.dark{background:linear-gradient(135deg,#0c376b,#071f40);border-color:#0c376b}
+.revenue-kpi-card.dark span,.revenue-kpi-card.dark small{color:#d5e6fb}
+.revenue-kpi-card.dark strong{color:#fff}
+.revenue-overview-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:10px;margin-bottom:10px}
+.revenue-dashboard-card{background:#fff;border:1px solid #d7e3f1;border-radius:10px;padding:13px 14px;box-shadow:0 3px 10px #173b6309;min-width:0}
+.revenue-dashboard-card h2{font-size:13px;color:#0b315e;margin:0 0 4px;font-weight:800}
+.revenue-dashboard-card>p,.revenue-dashboard-card .subheading{font-size:10px;color:#71849b;margin:0 0 10px}
+.revenue-bars{height:178px;display:flex;align-items:flex-end;justify-content:space-around;gap:10px;padding:12px 10px 0;border-bottom:1px solid #dce6f2;background:repeating-linear-gradient(to top,transparent 0,transparent 35px,#edf2f8 36px)}
+.revenue-bar-group{height:100%;display:flex;flex:1;flex-direction:column;justify-content:flex-end;align-items:center;gap:7px;min-width:0}
+.revenue-bar-pair{height:calc(100% - 20px);display:flex;align-items:flex-end;justify-content:center;gap:4px;width:100%}
+.revenue-bar{display:block;width:min(22px,35%);min-height:2px;border-radius:3px 3px 0 0}
+.revenue-bar-income{background:linear-gradient(180deg,#174d83,#0a2c54)}
+.revenue-bar-cost{background:linear-gradient(180deg,#f4c35d,#e8a72b)}
+.revenue-bar-group small{font-size:9px;color:#526e8b;white-space:nowrap}
+.revenue-chart-legend{display:flex;gap:16px;padding-top:10px;font-size:10px;color:#5b7390}
+.revenue-chart-legend span{display:flex;align-items:center;gap:5px}
+.revenue-chart-legend span:before{content:"";width:8px;height:8px;border-radius:50%;background:#103b6c}
+.revenue-chart-legend span+span:before{background:#efb43f}
+.revenue-summary-list{display:flex;flex-direction:column;gap:0;margin-top:8px}
+.revenue-summary-list>div{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:9px 2px;border-bottom:1px solid #edf1f7;font-size:10px;color:#617994}
+.revenue-summary-list b{grid-column:1/-1;color:#173b63;font-size:10px}
+.revenue-summary-list span{color:#5b7591}
+.revenue-summary-list strong{color:#0a315e;text-align:right}
+.revenue-overview-footer{display:flex;justify-content:space-between;align-items:center;color:#72859b;font-size:10px;padding:4px 3px}
+.revenue-overview-footer button{border:0;background:transparent;color:#0c477f;font-weight:700;cursor:pointer;font-size:11px}
+.revenue-section{border:1px solid #d7e3f1;border-radius:10px;box-shadow:0 3px 10px #173b6309;padding:15px;margin-bottom:12px}
+.revenue-section-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.revenue-section-header h2,.revenue-section>h2{font-size:12px;color:#0b315e;font-weight:800}
+.revenue-table{min-width:760px;border-collapse:separate;border-spacing:0;font-size:10px}
+.revenue-table th,.revenue-table td{padding:7px 9px;border:0;border-bottom:1px solid #e8eef6;font-size:10px;color:#173b63}
+.revenue-table th{background:#f1f5fb;color:#58718d;font-size:9px;font-weight:750}
+.revenue-table th:first-child{border-radius:6px 0 0 6px;text-align:left}
+.revenue-table th:last-child{border-radius:0 6px 6px 0}
+.revenue-table td:first-child{font-weight:650;color:#173b63;min-width:190px}
+.revenue-table .total-row{background:#fff6e4}
+.revenue-table .total-row td{font-weight:800;color:#092e59;border-bottom-color:#f0dfbd}
+.revenue-input{height:29px;min-width:90px;border:1px solid #dce5ef;border-radius:5px;padding:5px 7px;font-size:10px;text-align:right;color:#12375f;background:#fff}
+.revenue-input:focus{border-color:#e4a72c;box-shadow:0 0 0 2px #e4a72c22}
+.revenue-forecast-screen{display:flex;flex-direction:column;gap:11px}
+.revenue-forecast-notice{padding:9px 12px;border:1px solid #f0d9a7;border-radius:7px;background:#fff7e7;color:#7a5512;font-size:10px}
+.revenue-scenario-controls{display:flex;align-items:center;gap:7px;font-size:10px;color:#607994}
+.revenue-scenario-controls button{padding:7px 14px;border:1px solid #d5e1ef;background:#fff;color:#4f6a87}
+.revenue-scenario-controls button.active{background:#092e59;color:#fff;border-color:#092e59}
+.revenue-forecast-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.revenue-forecast-grid .revenue-dashboard-card{padding:14px}
+.revenue-forecast-grid .revenue-dashboard-card h2{font-size:15px;margin:4px 0 12px}
+.revenue-modal-eyebrow{font-size:9px;font-weight:800;letter-spacing:.5px;color:#c58a16}
+.revenue-forecast-metric{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-top:1px solid #edf1f6}
+.revenue-forecast-metric small{font-size:10px;color:#6a8098}
+.revenue-forecast-metric strong{font-size:16px;color:#0b315e}
+.revenue-forecast-grid .revenue-dashboard-card p{font-size:10px;color:#6a8098;line-height:1.5;margin-top:9px}
+.revenue-drawer-overlay{position:fixed;inset:0;background:#061c36a8;z-index:1000;display:flex;justify-content:flex-end;align-items:stretch}
+.revenue-add-year-drawer{position:relative;width:min(560px,94vw);height:100%;overflow-y:auto;background:#fff;padding:28px 26px;box-shadow:-12px 0 35px #061c3633;box-sizing:border-box}
+.revenue-add-year-drawer h2{font-size:22px;color:#0b315e;margin:5px 0}
+.revenue-add-year-drawer>p{font-size:11px;color:#6d829b;line-height:1.5;margin:0 0 20px}
+.revenue-add-year-drawer label{display:block;font-size:9px;font-weight:800;color:#b77c12;letter-spacing:.5px;margin:15px 0 7px}
+.revenue-add-year-drawer .revenue-input{height:36px;text-align:left;font-size:12px;max-width:230px}
+.revenue-next-year-hint{font-size:10px!important;margin:7px 0 16px!important}
+.revenue-drawer-note{display:flex;flex-direction:column;gap:5px;padding:12px;background:#f3f7fc;border:1px solid #e0e9f4;border-radius:8px;color:#647c96;font-size:10px;line-height:1.5}
+.revenue-drawer-note strong{color:#163d68}
+.revenue-modal-close{position:absolute;right:18px;top:14px;border:0;background:transparent;color:#5f7690;font-size:24px;cursor:pointer}
+.revenue-modal-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:25px}
+.revenue-popup{border:1px solid #d9e4f1;border-radius:12px;box-shadow:0 15px 40px #092e5930}
+@media(max-width:1050px){.revenue-overview-grid{grid-template-columns:1fr}.revenue-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.revenue-page{padding:12px}.revenue-page-header{align-items:flex-start;flex-direction:column}.revenue-header-actions{width:100%}.revenue-header-actions button{flex:1}.revenue-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.revenue-kpi-card strong{font-size:18px}.revenue-forecast-grid{grid-template-columns:1fr}.revenue-tabs{gap:10px;overflow-x:auto}.revenue-tabs button{white-space:nowrap}.revenue-overview-footer{align-items:flex-start;gap:8px;flex-direction:column}}
+.revenue-year-pills{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px 2px}
+.revenue-year-pills span{padding:5px 9px;border:1px solid #e4c98f;border-radius:20px;background:#fff9ec;color:#8b641a;font-size:9px;font-weight:750}
+.revenue-year-pills span.current{background:#092e59;border-color:#092e59;color:#fff}
+.revenue-overview-secondary-grid{grid-template-columns:1.25fr 1fr}
+.revenue-bar-job{background:#8bb4dc}
+.revenue-stacked-pair{align-items:flex-end}
+.revenue-chart-legend span:nth-child(2):before{background:#efb43f}
+.revenue-chart-legend span:nth-child(3):before{background:#8bb4dc}
+.revenue-margin-list{display:flex;flex-direction:column;gap:13px;padding:14px 2px 5px}
+.revenue-margin-row{display:grid;grid-template-columns:60px 1fr 42px;align-items:center;gap:9px;font-size:9px;color:#627b96}
+.revenue-margin-row>div{height:8px;border-radius:8px;background:#edf2f8;overflow:hidden}
+.revenue-margin-row i{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,#e8aa2f,#f4cb70)}
+.revenue-margin-row b{text-align:right;color:#0c3766;font-size:10px}
+@media(max-width:1050px){.revenue-overview-secondary-grid{grid-template-columns:1fr}}
+.revenue-forecast-lower-grid{display:grid;grid-template-columns:1.2fr 1fr;gap:10px}
+.revenue-forecast-bars{height:145px;display:flex;align-items:flex-end;gap:14px;padding:12px 10px 0;border-bottom:1px solid #dce6f2;background:repeating-linear-gradient(to top,transparent 0,transparent 35px,#edf2f8 36px)}
+.revenue-forecast-bar-item{height:100%;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;color:#607994;font-size:9px}
+.revenue-forecast-bar-item i{width:25px;max-width:70%;display:block;background:#174d83;border-radius:4px 4px 0 0}
+.revenue-forecast-bar-item.projected i{background:repeating-linear-gradient(135deg,#f0bc4e,#f0bc4e 5px,#ffdf98 5px,#ffdf98 10px)}
+.revenue-assumption-table{font-size:10px;color:#5d7590}
+.revenue-assumption-table>div{display:flex;justify-content:space-between;gap:12px;padding:10px 4px;border-bottom:1px solid #edf1f6}
+.revenue-assumption-table b,.revenue-assumption-table strong{color:#12375f}
+@media(max-width:900px){.revenue-forecast-lower-grid{grid-template-columns:1fr}}

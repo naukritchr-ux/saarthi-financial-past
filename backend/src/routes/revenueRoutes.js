@@ -3,22 +3,13 @@ const express = require("express");
 const {
   getRevenueData,
   saveRevenueData,
+  addFinancialYear,
 } = require("../controllers/revenueController");
 
 const router = express.Router();
 
-/*
-  GET /api/revenue
-
-  Loads the shared Revenue data.
-*/
 router.get("/", getRevenueData);
-
-/*
-  POST /api/revenue
-
-  Saves/updates the shared Revenue data.
-*/
 router.post("/", saveRevenueData);
+router.post("/years", addFinancialYear);
 
 module.exports = router;
