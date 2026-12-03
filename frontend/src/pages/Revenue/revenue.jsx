@@ -7,8 +7,11 @@ import {
   Cell,
   ComposedChart,
   Legend,
+  LabelList,
   Line,
   LineChart,
+  Pie,
+  PieChart,
   ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
@@ -16,7 +19,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { MdGridView, MdNorthEast, MdTableRows } from "react-icons/md";
 import "./revenue.css";
+import "./revenueDashboard.css";
 
 /* =========================================================
    FINANCIAL YEARS
@@ -200,6 +205,51 @@ function checkAllRequiredFields(revenue, expenditure, salary, years = []) {
 }
 
 /* =========================================================
+   OVERVIEW DASHBOARD HELPERS
+========================================================= */
+
+function ovShortFy(year) {
+  return String(year).replace(/(\d{4})-(\d{2})(\d{2})/, "$1-$3");
+}
+
+function ovFmt(value) {
+  const amount = Number(value || 0);
+  const abs = Math.abs(amount);
+  const sign = amount < 0 ? "-" : "";
+  if (abs >= 10000000) return `${sign}₹${(abs / 10000000).toFixed(2)} Cr`;
+  if (abs >= 100000) return `${sign}₹${(abs / 100000).toFixed(2)} L`;
+  return `${sign}₹${Math.round(abs).toLocaleString("en-IN")}`;
+}
+
+function ovFull(value) {
+  const amount = Number(value || 0);
+  return `${amount < 0 ? "-" : ""}₹${Math.round(Math.abs(amount)).toLocaleString("en-IN")}`;
+}
+
+function ovPct(value) {
+  return `${Number(value || 0).toFixed(1)}%`;
+}
+
+function ovAxis(value) {
+  if (value === 0) return "₹0";
+  return `₹${Number((value / 10000000).toFixed(1))} Cr`;
+}
+
+function OvNetLabel({ x, y, value }) {
+  if (typeof x !== "number" || typeof y !== "number" || value === undefined || value === null) return null;
+  const text = ovFmt(value).replace(/^-/, "-");
+  const negative = value < 0;
+  const width = text.length * 5.6 + 12;
+  const top = negative ? y + 8 : y - 22;
+  return (
+    <g>
+      <rect x={x - width / 2} y={top} width={width} height={16} rx={4} fill="#fff" stroke={negative ? "#b64d43" : "#2f7d5b"} strokeWidth={1} />
+      <text x={x} y={top + 11.5} textAnchor="middle" fontSize={9.5} fontWeight={700} fill={negative ? "#b64d43" : "#12263f"}>{text}</text>
+    </g>
+  );
+}
+
+/* =========================================================
    REVENUE COMPONENT
 ========================================================= */
 
@@ -207,6 +257,7 @@ function Revenue() {
   const [financialYears, setFinancialYears] = useState([]);
   const [showAddYear, setShowAddYear] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
+  const [overviewYear, setOverviewYear] = useState("all");
   const [forecastScenario, setForecastScenario] = useState("base");
   const [forecastGrowthOverrides, setForecastGrowthOverrides] = useState({});
   const [forecastCostRatioOverride, setForecastCostRatioOverride] = useState("");
@@ -924,19 +975,157 @@ function Revenue() {
      UI
   ======================================================= */
 
+  /* =======================================================
+     OVERVIEW DASHBOARD DATA
+  ======================================================= */
+
+  function buildOverview() {
+    const all = financialYears.map((year, index) => {
+      const rev = revenueTotals[year] || 0;
+      const exp = expenditureTotals[year] || 0;
+      const sal = salaryTotals[year] || 0;
+      const int = interestReceivedTotals[year] || 0;
+      const net = netIncome[year] || 0;
+      const prevRev = index > 0 ? revenueTotals[financialYears[index - 1]] || 0 : 0;
+      return {
+        year,
+        index,
+        plain: year.replace(/^FY\s*/i, ""),
+        short: ovShortFy(year),
+        rev, exp, sal, int, net,
+        costs: exp + sal,
+        margin: rev + int > 0 ? (net / (rev + int)) * 100 : null,
+        growth: prevRev > 0 ? ((rev - prevRev) / prevRev) * 100 : null,
+      };
+    });
+
+    const rows = overviewYear === "all" ? all : all.filter((r) => r.year === overviewYear);
+    const sum = (key) => rows.reduce((total, r) => total + r[key], 0);
+    const tot = { rev: sum("rev"), exp: sum("exp"), sal: sum("sal"), int: sum("int"), net: sum("net") };
+    tot.margin = tot.rev + tot.int > 0 ? (tot.net / (tot.rev + tot.int)) * 100 : null;
+
+    const latest = rows[rows.length - 1];
+    const prev = latest && latest.index > 0 ? all[latest.index - 1] : null;
+    const delta = (key) => (prev && prev[key] > 0 ? ((latest[key] - prev[key]) / prev[key]) * 100 : null);
+    const deltaText = (value, costMetric) => {
+      if (value === null) return { text: latest ? latest.year : "—", tone: "" };
+      const good = costMetric ? value <= 0 : value >= 0;
+      return {
+        text: `${value >= 0 ? "▲" : "▼"} ${Math.abs(value).toFixed(1)}% ${overviewYear === "all" ? "in latest year" : `vs ${prev.year}`}`,
+        tone: good ? "up" : "down",
+      };
+    };
+
+    const dRev = deltaText(delta("rev"), false);
+    const dExp = deltaText(delta("exp"), true);
+    const dSal = deltaText(delta("sal"), true);
+
+    const kpis = [
+      { label: "TOTAL REVENUE", icon: "₹", value: ovFmt(tot.rev), sub: dRev.text, tone: dRev.tone },
+      { label: "TOTAL EXPENDITURE", icon: "↓", value: ovFmt(tot.exp), sub: dExp.text, tone: dExp.tone },
+      { label: "TOTAL SALARY", icon: "≡", value: ovFmt(tot.sal), sub: dSal.text, tone: dSal.tone },
+      { label: "NET INCOME (AFTER TAX)", icon: "↑", value: ovFmt(tot.net), sub: latest ? `${ovFmt(latest.net)} in ${overviewYear === "all" ? "latest year" : latest.year}` : "—", dark: true },
+    ];
+
+    // CAGR over the selected range (needs at least two years)
+    let cagr = null;
+    if (rows.length >= 2 && rows[0].rev > 0) {
+      cagr = (Math.pow(rows[rows.length - 1].rev / rows[0].rev, 1 / (rows.length - 1)) - 1) * 100;
+    }
+    const best = rows.reduce((top, r) => (top === null || r.net > top.net ? r : top), null);
+    const lossRows = rows.filter((r) => r.net < 0);
+
+    const kpis2 = [
+      { label: "REVENUE CAGR", icon: "%", value: cagr === null ? "—" : ovPct(cagr), sub: rows.length >= 2 ? `${ovShortFy(rows[0].year)} to ${ovShortFy(rows[rows.length - 1].year)}` : "Needs two or more years" },
+      { label: "BEST YEAR", icon: "★", value: best ? best.plain : "—", sub: best ? `Net income ${ovFmt(best.net)}` : "—" },
+      { label: "NET MARGIN", icon: "÷", value: tot.margin === null ? "—" : ovPct(tot.margin), sub: tot.margin === null ? "—" : tot.margin >= 0 ? `₹${Math.round(tot.margin)} kept from every ₹100` : `₹${Math.abs(Math.round(tot.margin))} lost on every ₹100` },
+      { label: "LOSS YEARS", icon: "!", value: String(lossRows.length), alert: lossRows.length > 0, sub: lossRows.length ? lossRows.map((r) => `${r.year} · ${ovFmt(r.net)}`).join(", ") : "No loss years" },
+    ];
+
+    // Business lines
+    const lineDefs = [
+      { name: "Recruitment", color: "#12263f", rev: "Recruitment Revenue", exp: "Recruitment Expenditure", sal: "Recruitment Salary" },
+      { name: "Franchisee", color: "#c9a227", rev: "Franchisee Revenue", exp: "Franchisee Expenditure", sal: "Franchisee Salary" },
+      { name: "Job portal", color: "#8fa6bd", rev: "Job portal Revenue", exp: "Job portal Expenditure", sal: null },
+    ];
+    const lineRevenue = lineDefs.map((def) => rows.reduce((total, r) => total + getNumber(revenue[def.rev]?.[r.year]), 0));
+    const lineTotal = lineRevenue.reduce((a, b) => a + b, 0);
+    const lines = lineDefs.map((def, i) => {
+      const rev = lineRevenue[i];
+      const cost = rows.reduce((total, r) => total + getNumber(expenditure[def.exp]?.[r.year]) + (def.sal ? getNumber(salary[def.sal]?.[r.year]) : 0), 0);
+      return { name: def.name, color: def.color, rev, share: lineTotal > 0 ? (rev / lineTotal) * 100 : 0, contribution: rev - cost };
+    });
+
+    // Needs-attention checks
+    const issues = [];
+    rows.forEach((r) => {
+      const p = r.index > 0 ? all[r.index - 1] : null;
+      if (r.net < 0) {
+        issues.push({ sev: 0, year: r.year, item: "Net income", amount: ovFmt(r.net), compared: p ? `${ovFmt(p.net)} in ${p.year.replace(/^FY\s*/i, "FY ")}` : "—", status: "LOSS", tone: "bad" });
+      }
+      // Expenditure jumping by more than 25% over the previous year needs a second look.
+      if (p && p.exp > 0) {
+        const change = ((r.exp - p.exp) / p.exp) * 100;
+        if (change > 25) issues.push({ sev: 1, year: r.year, item: "Total expenditure", amount: ovFmt(r.exp), compared: `▲ ${change.toFixed(1)}% vs ${p.year.replace(/^FY\s*/i, "FY ")}`, status: "REVIEW", tone: "warn" });
+      }
+      [
+        ["Director vs Director Salary", getNumber(netIncomeBreakdown?.Director?.[r.year]), getNumber(salary["Director Salary"]?.[r.year])],
+        ["Lead Generation vs Other Exp.", getNumber(netIncomeBreakdown?.["Lead Generation"]?.[r.year]), getNumber(expenditure["Other Expenditure"]?.[r.year])],
+      ].forEach(([item, a, b]) => {
+        if (a > 0 && Math.abs(a - b) >= 1) {
+          issues.push({ sev: 2, year: r.year, item, amount: `${ovFmt(a)} vs ${ovFmt(b)}`, compared: `Difference ${ovFmt(Math.abs(a - b))}`, status: "MISMATCH", tone: "warn" });
+        }
+      });
+    });
+    issues.sort((a, b) => a.sev - b.sev || a.year.localeCompare(b.year));
+
+    // Gauge (0% to 30% scale)
+    const frac = tot.margin === null ? 0 : Math.max(0, Math.min(1, tot.margin / 30));
+    const angle = Math.PI * (1 - frac);
+    const gx = 100 + 80 * Math.cos(angle);
+    const gy = 100 - 80 * Math.sin(angle);
+    const gauge = { frac, path: `M 20 100 A 80 80 0 0 1 ${gx.toFixed(2)} ${gy.toFixed(2)}` };
+
+    const ratioOf = (value) => (tot.rev > 0 ? (value / tot.rev) * 100 : 0);
+    const ratios = [
+      { label: "Expenditure / revenue", value: ratioOf(tot.exp), color: "#c9a227" },
+      { label: "Salary / revenue", value: ratioOf(tot.sal), color: "#12263f" },
+      { label: "Interest / revenue", value: ratioOf(tot.int), color: "#2f7d5b" },
+    ];
+
+    return {
+      rows, tot, kpis, kpis2, cagr, lines, lossRows, gauge, ratios,
+      attention: issues.slice(0, 6),
+      periodLabel: all.length ? `${ovShortFy(all[0].year)} to ${ovShortFy(all[all.length - 1].year)}` : "—",
+      asOf: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }),
+    };
+  }
+
+  const ov = buildOverview();
+
   return (
     <div className="revenue-page">
-      <div className="revenue-page-header revenue-page-heading-row">
-        <div>
-          <h1>Revenue</h1>
-          <p>Manage revenue, expenditure, salary and final income details.</p>
+      {/* ============ DASHBOARD BANNER ============ */}
+      <header className="rvd-banner">
+        <div className="rvd-banner-top">
+          <div>
+            <h1>Revenue Dashboard</h1>
+            <p>Track revenue, costs and net income across every financial year.</p>
+          </div>
+          <div className="rvd-banner-actions">
+            <button type="button" className="rvd-btn rvd-btn-ghost" onClick={openAddEntry} disabled={isLoading || isSaving}>+ Add entry</button>
+            <button type="button" className="rvd-btn rvd-btn-ghost" onClick={handleEdit} disabled={isLoading || isSaving}>Edit</button>
+            <button type="button" className="rvd-btn rvd-btn-gold" onClick={handleSave} disabled={isLoading || isSaving}>{isSaving ? "Saving..." : "Save"}</button>
+          </div>
         </div>
-        <div className="revenue-header-actions">
-          <button type="button" className="revenue-secondary-action" onClick={openAddEntry} disabled={isLoading || isSaving}>+ Add Entry</button>
-          <button type="button" className="revenue-edit-button" onClick={handleEdit} disabled={isLoading || isSaving}>Edit</button>
-          <button type="button" className="revenue-save-button" onClick={handleSave} disabled={isLoading || isSaving}>{isSaving ? "Saving..." : "Save"}</button>
+        <div className="rvd-banner-meta">
+          <span>Company <b>Saarthi Financial</b></span>
+          <span>Period <b>{ov.periodLabel}</b></span>
+          <span>Financial years <b>{financialYears.length}</b></span>
+          <span>Status <b>{isLoading ? "Loading..." : isSaved ? "Saved \u00b7 Locked" : "Editing"}</b></span>
+          <span>As of <b>{ov.asOf}</b></span>
         </div>
-      </div>
+      </header>
 
       {showAddYear && (
         <div className="revenue-drawer-overlay" onClick={() => !isAddingYear && setShowAddYear(false)}>
@@ -964,207 +1153,230 @@ function Revenue() {
         </div>
       )}
 
-      <nav className="revenue-tabs" aria-label="Revenue sections">
-        <button className={activeTab === "overview" ? "active" : ""} onClick={() => setActiveTab("overview")}>Overview</button>
-        <button className={activeTab === "data" ? "active" : ""} onClick={() => setActiveTab("data")}>Financial data</button>
-        <button className={activeTab === "forecast" ? "active" : ""} onClick={() => setActiveTab("forecast")}>Forecast</button>
-      </nav>
+      <div className="rvd-shell">
+        <aside className="rvd-rail" aria-label="Revenue sections">
+          {[
+            { key: "overview", label: "Dashboard", icon: <MdGridView /> },
+            { key: "data", label: "Financial data", icon: <MdTableRows /> },
+            { key: "forecast", label: "Forecast", icon: <MdNorthEast /> },
+          ].map((item) => (
+            <button type="button" key={item.key} className={`rvd-rail-item ${activeTab === item.key ? "active" : ""}`} onClick={() => setActiveTab(item.key)}>
+              <span className="rvd-rail-icon">{item.icon}</span>
+              <span>{item.label}</span>
+            </button>
+          ))}
+          <p className="rvd-rail-hint">Pick a section to open it. Amounts in rupees.</p>
+        </aside>
+        <div className="rvd-main">
 
       {activeTab === "overview" && (
-        <section className="revenue-overview-screen">
-          <div className="revenue-year-pills" aria-label="Choose overview financial year">{financialYears.map((year, index) => <button type="button" className={`${index === financialYears.length - 1 ? "current" : ""} ${selectedFinancialYear === year ? "selected" : ""}`} key={year} onClick={() => setSelectedFinancialYear(year)}>{year}</button>)}</div>
-          <div className="revenue-kpi-grid">
-            {[
-              { label: "Total Revenue", series: revenueTotals, value: focusYear ? revenueTotals[focusYear] : 0 },
-              { label: "Total Expenditure", series: expenditureTotals, cost: true, value: focusYear ? expenditureTotals[focusYear] : 0 },
-              { label: "Total Salary", series: salaryTotals, cost: true, value: focusYear ? salaryTotals[focusYear] : 0 },
-              { label: "Net Income", series: netIncome, value: focusYear ? netIncome[focusYear] : 0, dark: true },
-            ].map((item) => {
-              const previousYear = financialYears[financialYears.indexOf(focusYear) - 1];
-              const previousValue = previousYear ? item.series[previousYear] : null;
-              const change = previousValue > 0 ? ((item.value - previousValue) / previousValue) * 100 : null;
-              return (
-                <article className={`revenue-kpi-card ${item.dark ? "dark" : ""}`} key={item.label}>
-                  <span>{item.label}</span><strong>₹{formatCompact(item.value)}</strong>
-                  <small className={change === null ? "" : (item.cost ? change <= 0 : change >= 0) ? "up" : "down"}>
-                    {change === null
-                      ? (focusYear || "No financial year yet")
-                      : `${change >= 0 ? "▲" : "▼"} ${Math.abs(change).toFixed(1)}% vs ${previousYear}`}
-                  </small>
-                </article>
-              );
-            })}
+        <section className="rvd-screen">
+          {/* VIEW PILLS */}
+          <div className="rvd-pills" aria-label="Choose financial year">
+            <span className="rvd-pills-label">VIEW</span>
+            <button type="button" className={overviewYear === "all" ? "active" : ""} onClick={() => setOverviewYear("all")}>All years</button>
+            {financialYears.map((year) => (
+              <button type="button" key={year} className={overviewYear === year ? "active" : ""} onClick={() => setOverviewYear(year)}>{year}</button>
+            ))}
           </div>
-          <div className="revenue-overview-grid revenue-chart-row">
-            <article className="revenue-dashboard-card revenue-chart-card">
-              <h2>Revenue and costs by year</h2>
-              <p className="subheading">Compare revenue with expenditure and salary for every available year</p>
-              <div className="revenue-chart-frame revenue-chart-frame-tall">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartYears} margin={{ top: 12, right: 12, left: 4, bottom: 4 }} barGap={5}>
-                    <CartesianGrid stroke="#eee9dc" strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="shortLabel" tick={{ fill: "#718096", fontSize: 11 }} axisLine={{ stroke: "#e4dcc9" }} tickLine={false} />
-                    <YAxis tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#718096", fontSize: 10 }} axisLine={false} tickLine={false} width={58} />
-                    <Tooltip formatter={(value, name) => [formatChartAmount(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} />
-                    <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
-                    <Bar dataKey="revenue" name="Revenue" fill="#102a43" radius={[5, 5, 0, 0]} maxBarSize={28} />
-                    <Bar dataKey="costs" name="Expenditure + Salary" fill="#c9a227" radius={[5, 5, 0, 0]} maxBarSize={28} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </article>
-            <article className="revenue-dashboard-card revenue-chart-card">
-              <h2>Year-on-year financial summary</h2>
-              <p className="subheading">Annual growth compared with the previous financial year</p>
-              <div className="revenue-chart-frame revenue-chart-frame-tall">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartYears.slice(1)} margin={{ top: 12, right: 12, left: 4, bottom: 4 }} barGap={7}>
-                    <CartesianGrid stroke="#eee9dc" strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="shortLabel" tick={{ fill: "#718096", fontSize: 11 }} axisLine={{ stroke: "#e4dcc9" }} tickLine={false} />
-                    <YAxis tickFormatter={(value) => `${value}%`} tick={{ fill: "#718096", fontSize: 10 }} axisLine={false} tickLine={false} width={42} />
-                    <ReferenceLine y={0} stroke="#c4bda9" />
-                    <Tooltip formatter={(value, name) => [formatChartPercent(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} />
-                    <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
-                    <Bar dataKey="revenueGrowth" name="Revenue growth" fill="#102a43" radius={[4, 4, 0, 0]} maxBarSize={24} />
-                    <Bar dataKey="netIncomeGrowth" name="Net income growth" fill="#21845d" radius={[4, 4, 0, 0]} maxBarSize={24} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-              {chartYears.length < 2 && <p className="revenue-chart-empty-note">Year-on-year growth will appear when at least two financial years are available.</p>}
-            </article>
+
+          {isLoading && <div className="rvd-empty">Loading revenue data...</div>}
+          {!isLoading && ov.rows.length === 0 && <div className="rvd-empty">No financial years yet. Use “+ Add entry” to create the first one.</div>}
+
+          {ov.rows.length > 0 && <>
+          {/* PRIMARY KPIs */}
+          <div className="rvd-kpi-grid">
+            {ov.kpis.map((k) => (
+              <article className={`rvd-kpi ${k.dark ? "dark" : ""}`} key={k.label}>
+                <div className="rvd-kpi-head">
+                  <span>{k.label}</span>
+                  <i className="rvd-kpi-icon">{k.icon}</i>
+                </div>
+                <strong>{k.value}</strong>
+                <small className={k.tone || ""}>{k.sub}</small>
+              </article>
+            ))}
           </div>
-          <div className="revenue-overview-grid revenue-insight-grid">
-            <article className="revenue-dashboard-card revenue-waterfall-card">
-              <h2>Where the money goes</h2>
-              <p className="subheading">Revenue to net income bridge · {focusYear || "Select a financial year"}</p>
-              {(() => {
-                const year = focusYear;
-                const revenueValue = year ? revenueTotals[year] || 0 : 0;
-                const directCosts = year ? getNumber(expenditure["Recruitment Expenditure"]?.[year]) + getNumber(expenditure["Franchisee Expenditure"]?.[year]) + getNumber(expenditure["Job portal Expenditure"]?.[year]) + getNumber(salary["Recruitment Salary"]?.[year]) + getNumber(salary["Franchisee Salary"]?.[year]) : 0;
-                const sharedCosts = year ? getNumber(expenditure["Other Expenditure"]?.[year]) + getNumber(expenditure.Depreciation?.[year]) + getNumber(salary["Director Salary"]?.[year]) + getNumber(salary["Key Executive Salary"]?.[year]) : 0;
-                const tax = year ? getNumber(expenditure["Income Tax"]?.[year]) : 0;
-                const interest = year ? interestReceivedTotals[year] || 0 : 0;
-                const contribution = revenueValue - directCosts;
-                const afterShared = contribution - sharedCosts;
-                const afterTax = afterShared - tax;
-                const net = year ? netIncome[year] || 0 : 0;
-                const steps = [
-                  { label: "Revenue", start: 0, end: revenueValue, value: revenueValue, kind: "total", color: "#102a43" },
-                  { label: "Direct costs", start: revenueValue, end: contribution, value: -directCosts, kind: "cost", color: "#c9a227" },
-                  { label: "Contribution", start: 0, end: contribution, value: contribution, kind: "subtotal", color: "#1d4568" },
-                  { label: "Shared costs", start: contribution, end: afterShared, value: -sharedCosts, kind: "cost", color: "#c9a227" },
-                  { label: "Income tax", start: afterShared, end: afterTax, value: -tax, kind: "tax", color: "#b64d43" },
-                  { label: "Interest", start: afterTax, end: afterTax + interest, value: interest, kind: "interest", color: "#21845d" },
-                  { label: "Net income", start: 0, end: net, value: net, kind: "total", color: "#102a43" },
-                ].map((item) => ({ ...item, base: Math.min(item.start, item.end), increase: Math.max(0, item.end - item.start), decrease: Math.max(0, item.start - item.end) }));
-                return (
-                  <div className="revenue-chart-frame revenue-waterfall-frame">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={steps} margin={{ top: 12, right: 8, left: 0, bottom: 8 }}>
-                        <CartesianGrid stroke="#eee9dc" strokeDasharray="3 3" vertical={false} />
-                        <XAxis dataKey="label" interval={0} angle={-17} textAnchor="end" height={52} tick={{ fill: "#718096", fontSize: 10 }} axisLine={{ stroke: "#e4dcc9" }} tickLine={false} />
-                        <YAxis tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#718096", fontSize: 10 }} axisLine={false} tickLine={false} width={55} />
-                        <Tooltip formatter={(value, name, props) => [formatChartAmount(props?.payload?.value), props?.payload?.label || name]} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} />
-                        <ReferenceLine y={0} stroke="#c4bda9" />
-                        <Bar dataKey="base" stackId="bridge" fill="transparent" isAnimationActive={false} />
-                        <Bar dataKey="increase" stackId="bridge" name="Increase" isAnimationActive={false} radius={[4, 4, 0, 0]}>
-                          {steps.map((item) => <Cell key={item.label} fill={item.color} />)}
-                        </Bar>
-                        <Bar dataKey="decrease" stackId="bridge" name="Decrease" isAnimationActive={false} radius={[4, 4, 0, 0]}>
-                          {steps.map((item) => <Cell key={item.label} fill={item.color} />)}
-                        </Bar>
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                );
-              })()}
-            </article>
-            <article className="revenue-dashboard-card revenue-trend-card">
-              <h2>What changed · five-year trend</h2>
-              <p className="subheading">Revenue and net income across all available actual years</p>
-              <div className="revenue-chart-frame revenue-chart-frame-tall">
+
+          {/* SECONDARY KPIs */}
+          <div className="rvd-kpi-grid rvd-kpi-secondary">
+            {ov.kpis2.map((k) => (
+              <article className={`rvd-kpi soft ${k.alert ? "alert" : ""}`} key={k.label}>
+                <div className="rvd-kpi-head">
+                  <span>{k.label}</span>
+                  <i className="rvd-kpi-icon">{k.icon}</i>
+                </div>
+                <strong className={k.alert ? "bad" : ""}>{k.value}</strong>
+                <small>{k.sub}</small>
+              </article>
+            ))}
+          </div>
+
+          {/* TREND + MIX */}
+          <div className="rvd-row rvd-row-trend">
+            <article className="rvd-card">
+              <span className="rvd-eyebrow">TREND</span>
+              <h2>Revenue, costs and net income by year</h2>
+              <p className="rvd-sub">Net income can be below zero{ov.lossRows.length ? `; ${ov.lossRows.map((r) => r.short).join(", ")} ${ov.lossRows.length > 1 ? "are loss years" : "is the loss year"}.` : "."}</p>
+              <div className="rvd-chart rvd-chart-trend">
                 <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={chartYears} margin={{ top: 12, right: 8, left: 0, bottom: 4 }}>
-                    <CartesianGrid stroke="#eee9dc" strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="shortLabel" tick={{ fill: "#718096", fontSize: 10 }} axisLine={{ stroke: "#e4dcc9" }} tickLine={false} />
-                    <YAxis yAxisId="revenue" tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#718096", fontSize: 9 }} axisLine={false} tickLine={false} width={52} />
-                    <YAxis yAxisId="net" orientation="right" tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#718096", fontSize: 9 }} axisLine={false} tickLine={false} width={48} />
-                    <Tooltip formatter={(value, name) => [formatChartAmount(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} />
-                    <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
-                    <Line yAxisId="revenue" type="monotone" dataKey="revenue" name="Revenue" stroke="#102a43" strokeWidth={3} dot={{ r: 3, fill: "#102a43" }} activeDot={{ r: 5 }} connectNulls />
-                    <Line yAxisId="net" type="monotone" dataKey="netIncome" name="Net income" stroke="#c9a227" strokeWidth={3} dot={{ r: 3, fill: "#c9a227" }} activeDot={{ r: 5 }} connectNulls />
+                  <ComposedChart data={ov.rows} margin={{ top: 24, right: 14, left: 0, bottom: 4 }} barGap={4} barCategoryGap="22%">
+                    <CartesianGrid stroke="#eee9dc" vertical={false} />
+                    <XAxis dataKey="plain" tick={{ fill: "#718096", fontSize: 10 }} axisLine={{ stroke: "#e4dcc9" }} tickLine={false} />
+                    <YAxis tickFormatter={ovAxis} tick={{ fill: "#718096", fontSize: 10 }} axisLine={false} tickLine={false} width={52} />
+                    <ReferenceLine y={0} stroke="#cfc6ad" />
+                    <Tooltip formatter={(value, name) => [ovFmt(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} />
+                    <Bar dataKey="rev" name="Revenue" fill="#12263f" radius={[3, 3, 0, 0]} maxBarSize={30} isAnimationActive={false} />
+                    <Bar dataKey="costs" name="Expenditure + salary" fill="#c9a227" radius={[3, 3, 0, 0]} maxBarSize={30} isAnimationActive={false} />
+                    <Line type="linear" dataKey="net" name="Net income" stroke="#2f7d5b" strokeWidth={2} isAnimationActive={false}
+                      dot={(props) => <circle key={`nd-${props.index}`} cx={props.cx} cy={props.cy} r={3.5} fill={props.payload.net < 0 ? "#b64d43" : "#2f7d5b"} stroke="#fff" strokeWidth={1} />}>
+                      <LabelList dataKey="net" content={(props) => <OvNetLabel {...props} />} />
+                    </Line>
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>
+              <div className="rvd-legend">
+                <span><i style={{ background: "#12263f" }} />Revenue</span>
+                <span><i style={{ background: "#c9a227" }} />Expenditure + salary</span>
+                <span><i style={{ background: "#2f7d5b" }} />Net income</span>
+              </div>
             </article>
-          </div>
-          <div className="revenue-overview-grid revenue-overview-secondary-grid">
-            <article className="revenue-dashboard-card">
+
+            <article className="rvd-card">
+              <span className="rvd-eyebrow">MIX</span>
               <h2>Revenue by business line</h2>
-              <p className="subheading">Recruitment, franchisee and job portal contribution</p>
-              <div className="revenue-chart-frame revenue-chart-frame-medium">
+              <p className="rvd-sub">Share of {overviewYear === "all" ? "all-years" : overviewYear} revenue.</p>
+              <div className="rvd-donut">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartYears} margin={{ top: 12, right: 8, left: 0, bottom: 4 }}>
-                    <CartesianGrid stroke="#eee9dc" strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="shortLabel" tick={{ fill: "#718096", fontSize: 10 }} axisLine={{ stroke: "#e4dcc9" }} tickLine={false} />
-                    <YAxis tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#718096", fontSize: 9 }} axisLine={false} tickLine={false} width={52} />
-                    <Tooltip formatter={(value, name) => [formatChartAmount(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} />
-                    <Legend wrapperStyle={{ fontSize: 10, paddingTop: 8 }} />
-                    <Bar dataKey="recruitment" name="Recruitment" stackId="business" fill="#102a43" />
-                    <Bar dataKey="franchisee" name="Franchisee" stackId="business" fill="#c9a227" />
-                    <Bar dataKey="jobPortal" name="Job portal" stackId="business" fill="#8fa6bd" radius={[4, 4, 0, 0]} />
-                  </BarChart>
+                  <PieChart>
+                    <Pie data={ov.lines} dataKey="rev" nameKey="name" innerRadius="62%" outerRadius="100%" startAngle={90} endAngle={-270} paddingAngle={0} stroke="#fffdf7" strokeWidth={2} isAnimationActive={false}>
+                      {ov.lines.map((l) => <Cell key={l.name} fill={l.color} />)}
+                    </Pie>
+                    <Tooltip formatter={(value, name) => [ovFmt(value), name]} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} />
+                  </PieChart>
                 </ResponsiveContainer>
+                <div className="rvd-donut-center"><strong>{ovFmt(ov.tot.rev)}</strong><small>total revenue</small></div>
               </div>
-              <div className="revenue-chart-legend"><span>Recruitment</span><span>Franchisee</span><span>Job portal</span></div>
-            </article>
-            <article className="revenue-dashboard-card">
-              <h2>Net income margin</h2>
-              <p className="subheading">Net income as a share of total revenue</p>
-              <div className="revenue-chart-frame revenue-chart-frame-medium">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={chartYears} margin={{ top: 14, right: 12, left: 4, bottom: 4 }}>
-                    <CartesianGrid stroke="#eee9dc" strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="shortLabel" tick={{ fill: "#718096", fontSize: 10 }} axisLine={{ stroke: "#e4dcc9" }} tickLine={false} />
-                    <YAxis tickFormatter={(value) => `${value}%`} tick={{ fill: "#718096", fontSize: 9 }} axisLine={false} tickLine={false} width={42} />
-                    <Tooltip formatter={(value) => [formatChartPercent(value), "Net income margin"]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} />
-                    <Line type="monotone" dataKey="netMargin" name="Net income margin" stroke="#21845d" strokeWidth={3} dot={{ r: 3, fill: "#21845d" }} activeDot={{ r: 5 }} connectNulls />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </article>
-          </div>
-          <div className="revenue-overview-grid revenue-insight-grid">
-            <article className="revenue-dashboard-card">
-              <h2>Are costs under control?</h2>
-              <p className="subheading">Latest selected year · costs as a share of revenue</p>
-              {(() => {
-                const year = focusYear;
-                const base = year ? revenueTotals[year] || 0 : 0;
-                const ratios = [
-                  ["Salary", year ? salaryTotals[year] || 0 : 0, "#102a43"],
-                  ["Direct + other expenditure", year ? expenditureTotals[year] || 0 : 0, "#c9a227"],
-                ];
-                const ratioData = ratios.map(([label, amount, color]) => ({ label, ratio: base > 0 ? (amount / base) * 100 : 0, color }));
-                return <div className="revenue-chart-frame revenue-cost-chart-frame"><ResponsiveContainer width="100%" height="100%"><BarChart data={ratioData} layout="vertical" margin={{ top: 8, right: 18, left: 10, bottom: 8 }}><CartesianGrid stroke="#eee9dc" strokeDasharray="3 3" horizontal={false} /><XAxis type="number" domain={[0, "auto"]} tickFormatter={(value) => `${value}%`} tick={{ fill: "#718096", fontSize: 10 }} axisLine={{ stroke: "#e4dcc9" }} tickLine={false} /><YAxis type="category" dataKey="label" width={130} tick={{ fill: "#526b86", fontSize: 10 }} axisLine={false} tickLine={false} /><Tooltip formatter={(value) => [formatChartPercent(value), "Share of revenue"]} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} /><Bar dataKey="ratio" name="Share of revenue" radius={[0, 5, 5, 0]} maxBarSize={24}>{ratioData.map((item) => <Cell key={item.label} fill={item.color} />)}</Bar></BarChart></ResponsiveContainer></div>;
-              })()}
-            </article>
-            <article className="revenue-dashboard-card">
-              <h2>What needs attention?</h2>
-              <p className="subheading">Checks generated from entered figures, not AI.</p>
-              <ul className="revenue-findings-list">
-                <li>{focusYear && revenueTotals[focusYear] > 0 ? `Revenue recorded for ${focusYear}: ₹${formatCompact(revenueTotals[focusYear])}.` : "Enter revenue figures to activate the financial insights."}</li>
-                <li>{focusYear && netIncome[focusYear] < 0 ? "Net income is negative; review expenditure and salary totals." : "Review the cost ratios against the previous financial year before drawing conclusions."}</li>
-                <li>Forecast values are estimates and remain separate from actual financial records.</li>
+              <ul className="rvd-mix-list">
+                {ov.lines.map((l) => (
+                  <li key={l.name}><i style={{ background: l.color }} /><span>{l.name}</span><b>{ovPct(l.share)}</b></li>
+                ))}
               </ul>
             </article>
           </div>
-          <div className="revenue-data-check-strip">
-            <strong>Data completeness</strong>
-            <span>{financialYears.length} financial years loaded</span>
-            <span>{checkRevenueFields().allFieldsFilled ? "Required Revenue, Expenditure and Salary fields complete" : "Some required Revenue, Expenditure or Salary fields are incomplete"}</span>
+
+          {/* ATTENTION + PROFITABILITY */}
+          <div className="rvd-row rvd-row-attn">
+            <article className="rvd-card">
+              <span className="rvd-eyebrow">NEEDS ATTENTION</span>
+              <h2>Most urgent first</h2>
+              <p className="rvd-sub">Checks generated from the saved figures.</p>
+              <div className="rvd-table-wrap">
+                <table className="rvd-table rvd-attn-table">
+                  <thead><tr><th>Year</th><th>Item</th><th className="r">Amount</th><th className="r">Compared with</th><th className="r">Status</th></tr></thead>
+                  <tbody>
+                    {ov.attention.length === 0 && <tr><td colSpan={5} className="rvd-none">No issues found in the selected years.</td></tr>}
+                    {ov.attention.map((a, i) => (
+                      <tr key={`${a.year}-${a.item}-${i}`}>
+                        <td className="strong">{a.year}</td>
+                        <td>{a.item}</td>
+                        <td className="r">{a.amount}</td>
+                        <td className="r">{a.compared}</td>
+                        <td className="r"><span className={`rvd-pill ${a.tone}`}>{a.status}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </article>
+
+            <article className="rvd-card">
+              <span className="rvd-eyebrow">PROFITABILITY</span>
+              <h2>Are costs under control?</h2>
+              <div className="rvd-gauge">
+                <svg viewBox="0 0 200 112" role="img" aria-label={`Net margin ${ovPct(ov.tot.margin)}`}>
+                  <path d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="#ece6d8" strokeWidth="15" strokeLinecap="round" />
+                  {ov.gauge.frac > 0 && <path d={ov.gauge.path} fill="none" stroke="#c9a227" strokeWidth="15" strokeLinecap="round" />}
+                </svg>
+                <div className="rvd-gauge-center"><strong>{ov.tot.margin === null ? "—" : ovPct(ov.tot.margin)}</strong><small>net margin, {overviewYear === "all" ? "all years" : overviewYear}</small></div>
+                <span className="rvd-gauge-min">0%</span><span className="rvd-gauge-max">30%</span>
+              </div>
+              <div className="rvd-ratios">
+                {ov.ratios.map((r) => (
+                  <div className="rvd-ratio" key={r.label}>
+                    <div><span>{r.label}</span><b>{ovPct(r.value)}</b></div>
+                    <div className="rvd-bar"><i style={{ width: `${Math.max(1, Math.min(100, r.value))}%`, background: r.color }} /></div>
+                  </div>
+                ))}
+              </div>
+            </article>
           </div>
-          <div className="revenue-overview-footer"><span>Financial years are loaded dynamically from the existing Supabase revenue table.</span><button type="button" onClick={() => setActiveTab("data")}>Open Financial Data →</button></div>
+
+          {/* SUMMARY TABLE */}
+          <article className="rvd-card">
+            <span className="rvd-eyebrow">SUMMARY</span>
+            <h2>Actual amounts by year</h2>
+            <p className="rvd-sub">Figures as entered, in rupees. Pick a year above to filter.</p>
+            <div className="rvd-table-wrap">
+              <table className="rvd-table rvd-summary-table">
+                <thead><tr><th>Financial year</th><th className="r">Revenue</th><th className="r">Expenditure</th><th className="r">Salary</th><th className="r">Interest</th><th className="r">Net income</th><th className="r">Margin</th><th className="r">Growth</th><th className="r">Status</th></tr></thead>
+                <tbody>
+                  {ov.rows.map((r) => (
+                    <tr key={r.year}>
+                      <td className="strong">{r.year}</td>
+                      <td className="r">{ovFull(r.rev)}</td>
+                      <td className="r">{ovFull(r.exp)}</td>
+                      <td className="r">{ovFull(r.sal)}</td>
+                      <td className="r">{ovFull(r.int)}</td>
+                      <td className={`r strong ${r.net < 0 ? "bad" : ""}`}>{ovFull(r.net)}</td>
+                      <td className="r">{r.margin === null ? "—" : ovPct(r.margin)}</td>
+                      <td className="r">{r.growth === null ? "—" : ovPct(r.growth)}</td>
+                      <td className="r"><span className={`rvd-pill ${r.net < 0 ? "bad" : "good"}`}>{r.net < 0 ? "LOSS" : "PROFIT"}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td>Total · {overviewYear === "all" ? "all years" : overviewYear}</td>
+                    <td className="r">{ovFull(ov.tot.rev)}</td>
+                    <td className="r">{ovFull(ov.tot.exp)}</td>
+                    <td className="r">{ovFull(ov.tot.sal)}</td>
+                    <td className="r">{ovFull(ov.tot.int)}</td>
+                    <td className="r">{ovFull(ov.tot.net)}</td>
+                    <td className="r">{ov.tot.margin === null ? "—" : ovPct(ov.tot.margin)}</td>
+                    <td className="r">{ov.cagr === null ? "—" : `CAGR ${ovPct(ov.cagr)}`}</td>
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </article>
+
+          {/* BUSINESS LINES */}
+          <article className="rvd-card">
+            <span className="rvd-eyebrow">BUSINESS LINES</span>
+            <h2>Which line earns its keep</h2>
+            <p className="rvd-sub">Contribution is revenue less the line’s own expenditure and salary, {overviewYear === "all" ? "all years" : overviewYear}.</p>
+            <div className="rvd-table-wrap">
+              <table className="rvd-table rvd-lines-table">
+                <thead><tr><th>Business line</th><th className="r">Revenue</th><th className="r">Share</th><th className="r">Contribution</th><th className="r">Margin</th></tr></thead>
+                <tbody>
+                  {ov.lines.map((l) => (
+                    <tr key={l.name}>
+                      <td className="strong">{l.name}</td>
+                      <td className="r">{ovFull(l.rev)}</td>
+                      <td className="r">{ovPct(l.share)}</td>
+                      <td className={`r ${l.contribution < 0 ? "bad" : ""}`}>{ovFull(l.contribution)}</td>
+                      <td className="r">{l.rev > 0 ? ovPct((l.contribution / l.rev) * 100) : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <p className="rvd-footnote">Net income (after tax) = revenue − expenditure − salary + interest received. Margin is net income ÷ (revenue + interest). Figures are entered by hand and are unaudited.</p>
+          </>}
         </section>
       )}
 
@@ -1577,6 +1789,9 @@ function Revenue() {
       </div>
 
       </>}
+
+        </div>
+      </div>
 
       {/* SAVE RESULT POPUP */}
       {savePopup.visible && (
