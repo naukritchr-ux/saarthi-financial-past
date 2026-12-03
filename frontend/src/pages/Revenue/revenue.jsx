@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
+  Area,
   Bar,
   BarChart,
   CartesianGrid,
@@ -8,6 +9,7 @@ import {
   Legend,
   Line,
   LineChart,
+  ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -1203,14 +1205,109 @@ function Revenue() {
               const projectedNet = projectedRevenue - projectedCosts + projectedInterest;
               return { year, projectedLines, projectedRevenue, projectedCosts, projectedInterest, projectedNet };
             });
-            const forecastChartData = [
-              ...financialYears.map((year, index) => ({ label: year.match(/(\d{4})-(\d{4})/)?.[2]?.slice(-2) || year, year, actualRevenue: revenueTotals[year] || 0, actualNet: netIncome[year] || 0, forecastRevenue: index === financialYears.length - 1 ? revenueTotals[year] || 0 : null, forecastNet: index === financialYears.length - 1 ? netIncome[year] || 0 : null })),
-              ...projections.map((item) => ({ label: item.year.match(/(\d{4})-(\d{4})/)?.[2]?.slice(-2) || item.year, year: item.year, actualRevenue: null, actualNet: null, forecastRevenue: item.projectedRevenue, forecastNet: item.projectedNet })),
+            // ---- Outlook chart data: actuals, base-case forecast and low-to-high band ----
+            const projectAt = (adjustment, step) => {
+              const total = lines.reduce(
+                (sum, row, index) =>
+                  sum + getNumber(revenue[row]?.[latestYear]) * Math.pow(1 + Math.max(-0.5, baseGrowth[index] + adjustment), step),
+                0
+              );
+              return { revenue: total, net: total - total * costRatio + total * interestRatio };
+            };
+            const shortRange = (label) => {
+              const m = String(label).match(/(\d{4})-(\d{4})/);
+              return m ? `${m[1].slice(2)}-${m[2].slice(2)}` : label;
+            };
+            const lastActualIndex = financialYears.length - 1;
+            const outlookData = [
+              ...financialYears.map((year, index) => ({
+                label: shortRange(year),
+                year,
+                actualRevenue: revenueTotals[year] || 0,
+                actualNet: netIncome[year] || 0,
+                forecastRevenue: index === lastActualIndex ? revenueTotals[year] || 0 : null,
+                forecastNet: index === lastActualIndex ? netIncome[year] || 0 : null,
+                band: index === lastActualIndex ? [revenueTotals[year] || 0, revenueTotals[year] || 0] : null,
+                isForecast: false,
+              })),
+              ...[1, 2].map((step, index) => {
+                const base = projectAt(0, step);
+                const low = projectAt(-0.05, step);
+                const high = projectAt(0.05, step);
+                return {
+                  label: shortRange(projections[index].year),
+                  year: projections[index].year,
+                  actualRevenue: null,
+                  actualNet: null,
+                  forecastRevenue: base.revenue,
+                  forecastNet: base.net,
+                  band: [Math.min(low.revenue, high.revenue), Math.max(low.revenue, high.revenue)],
+                  isForecast: true,
+                };
+              }),
             ];
+            const outlookPeak = Math.max(
+              1,
+              ...outlookData.flatMap((d) => [d.actualRevenue, d.forecastRevenue, d.actualNet, d.forecastNet, d.band?.[1]].filter((v) => typeof v === "number"))
+            );
+            const tickSteps = [1e5, 2e5, 5e5, 1e6, 2e6, 5e6, 1e7, 2e7, 5e7, 1e8, 2e8, 5e8];
+            const tickStep = tickSteps.find((step) => outlookPeak / step <= 5) || tickSteps[tickSteps.length - 1];
+            const outlookMax = Math.ceil(outlookPeak / tickStep) * tickStep;
+            const outlookTicks = Array.from({ length: Math.round(outlookMax / tickStep) + 1 }, (_, i) => i * tickStep);
+            const formatAxisAmount = (value) => {
+              const amount = Number(value || 0);
+              if (amount === 0) return "₹0";
+              if (Math.abs(amount) >= 10000000) return `₹${(amount / 10000000).toFixed(1)} Cr`;
+              if (Math.abs(amount) >= 100000) return `₹${(amount / 100000).toFixed(1)} L`;
+              return `₹${amount.toLocaleString("en-IN")}`;
+            };
+            const numberWords = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+            const actualYearsWord = numberWords[financialYears.length] || String(financialYears.length);
+            const hollowDot = (color) => (props) =>
+              props.payload?.isForecast && typeof props.cy === "number" ? (
+                <circle key={`d-${props.index}`} cx={props.cx} cy={props.cy} r={4.5} fill="#fffdf7" stroke={color} strokeWidth={2} />
+              ) : (
+                <g key={`d-${props.index}`} />
+              );
             return <>
               <div className="revenue-forecast-grid">{projections.map((item) => <article className="revenue-dashboard-card" key={item.year}><span className="revenue-modal-eyebrow">ESTIMATE · {forecastScenario.toUpperCase()} CASE</span><h2>{item.year}</h2><div className="revenue-forecast-metric"><small>Estimated revenue</small><strong>₹{formatCompact(item.projectedRevenue)}</strong></div><div className="revenue-forecast-metric"><small>Estimated net income</small><strong>₹{formatCompact(item.projectedNet)}</strong></div><p>Calculated from each business line's historical CAGR and the latest actual cost and interest ratios.</p></article>)}</div>
               <div className="revenue-forecast-lower-grid">
-                <article className="revenue-dashboard-card revenue-chart-card"><h2>Actuals and two-year forecast</h2><p className="subheading">Solid lines show actuals; dashed lines show scenario estimates.</p><div className="revenue-chart-frame revenue-chart-frame-tall"><ResponsiveContainer width="100%" height="100%"><ComposedChart data={forecastChartData} margin={{ top: 12, right: 12, left: 2, bottom: 4 }}><CartesianGrid stroke="#eee9dc" strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" tick={{ fill: "#718096", fontSize: 10 }} axisLine={{ stroke: "#e4dcc9" }} tickLine={false} /><YAxis yAxisId="revenue" tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#718096", fontSize: 9 }} axisLine={false} tickLine={false} width={52} /><YAxis yAxisId="net" orientation="right" tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#718096", fontSize: 9 }} axisLine={false} tickLine={false} width={48} /><Tooltip formatter={(value, name) => [formatChartAmount(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} /><Legend wrapperStyle={{ fontSize: 10, paddingTop: 8 }} /><Line yAxisId="revenue" type="monotone" dataKey="actualRevenue" name="Actual revenue" stroke="#102a43" strokeWidth={3} dot={{ r: 3 }} connectNulls={false} /><Line yAxisId="revenue" type="monotone" dataKey="forecastRevenue" name="Forecast revenue" stroke="#102a43" strokeWidth={3} strokeDasharray="7 5" dot={{ r: 4, fill: "#c9a227", stroke: "#102a43" }} connectNulls /><Line yAxisId="net" type="monotone" dataKey="actualNet" name="Actual net income" stroke="#21845d" strokeWidth={2.5} dot={{ r: 3 }} connectNulls={false} /><Line yAxisId="net" type="monotone" dataKey="forecastNet" name="Forecast net income" stroke="#21845d" strokeWidth={2.5} strokeDasharray="7 5" dot={{ r: 4, fill: "#c9a227", stroke: "#21845d" }} connectNulls /></ComposedChart></ResponsiveContainer></div></article>
+                <article className="revenue-dashboard-card revenue-chart-card revenue-outlook-card">
+                  <span className="revenue-outlook-eyebrow">OUTLOOK</span>
+                  <h2>{actualYearsWord} years actual, two years forecast</h2>
+                  <p className="subheading">Solid line is entered data; dashed line is the base case.</p>
+                  <div className="revenue-chart-frame revenue-outlook-frame">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <ComposedChart data={outlookData} margin={{ top: 6, right: 12, left: 0, bottom: 4 }}>
+                        <CartesianGrid stroke="#eee9dc" vertical={false} />
+                        {financialYears.length > 0 && (
+                          <ReferenceArea
+                            x1={outlookData[lastActualIndex].label}
+                            x2={outlookData[outlookData.length - 1].label}
+                            fill="#fbf3dc"
+                            fillOpacity={1}
+                            stroke="none"
+                            ifOverflow="visible"
+                            label={{ value: "Forecast (estimate)", position: "insideTop", fill: "#8b6a20", fontSize: 11, fontWeight: 700 }}
+                          />
+                        )}
+                        <XAxis dataKey="label" scale="point" padding={{ left: 16, right: 16 }} tick={{ fill: "#718096", fontSize: 11 }} axisLine={{ stroke: "#e4dcc9" }} tickLine={false} />
+                        <YAxis domain={[0, outlookMax]} ticks={outlookTicks} tickFormatter={formatAxisAmount} tick={{ fill: "#718096", fontSize: 10 }} axisLine={false} tickLine={false} width={62} />
+                        <Tooltip formatter={(value, name) => [formatChartAmount(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} />
+                        <Area type="linear" dataKey="band" stroke="none" fill="#6b7280" fillOpacity={0.28} tooltipType="none" isAnimationActive={false} connectNulls />
+                        <Line type="linear" dataKey="actualRevenue" name="Revenue" stroke="#102a43" strokeWidth={2.5} dot={{ r: 3.5, fill: "#102a43", strokeWidth: 0 }} activeDot={{ r: 5 }} connectNulls={false} isAnimationActive={false} />
+                        <Line type="linear" dataKey="forecastRevenue" name="Revenue (forecast)" stroke="#102a43" strokeWidth={2.5} strokeDasharray="6 5" dot={hollowDot("#102a43")} activeDot={{ r: 5 }} connectNulls isAnimationActive={false} />
+                        <Line type="linear" dataKey="actualNet" name="Net income" stroke="#c9a227" strokeWidth={2.5} dot={{ r: 3.5, fill: "#c9a227", strokeWidth: 0 }} activeDot={{ r: 5 }} connectNulls={false} isAnimationActive={false} />
+                        <Line type="linear" dataKey="forecastNet" name="Net income (forecast)" stroke="#c9a227" strokeWidth={2.5} strokeDasharray="6 5" dot={hollowDot("#c9a227")} activeDot={{ r: 5 }} connectNulls isAnimationActive={false} />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="revenue-outlook-legend">
+                    <span><i style={{ background: "#102a43" }} />Revenue</span>
+                    <span><i style={{ background: "#c9a227" }} />Net Income</span>
+                    <em>Dashed line = base case · shaded = low to high</em>
+                  </div>
+                </article>
                 <article className="revenue-dashboard-card"><h2>Forecast assumptions</h2><p className="subheading">Derived from the actual figures entered in the Revenue module.</p><div className="revenue-assumption-table"><div><b>Editable assumption</b><b>Annual rate</b></div>{lines.map((row, index) => <label className="revenue-assumption-input-row" key={row}><span>{row.replace(" Revenue", "")} growth (historical CAGR default)</span><input type="number" min="-50" max="50" step="0.5" value={forecastGrowthOverrides[row] ?? (baseGrowth[index] * 100).toFixed(1)} onChange={(event) => setForecastGrowthOverrides((previous) => ({...previous, [row]: event.target.value}))} /></label>)}<label className="revenue-assumption-input-row"><span>Expenditure + salary / revenue</span><input type="number" min="0" max="200" step="0.5" value={forecastCostRatioOverride === "" ? (historicalCostRatio * 100).toFixed(1) : forecastCostRatioOverride} onChange={(event) => setForecastCostRatioOverride(event.target.value)} /></label><div><span>Scenario adjustment</span><strong>{scenarioAdjustment >= 0 ? "+" : ""}{(scenarioAdjustment * 100).toFixed(0)} percentage points</strong></div><div><span>Interest / revenue</span><strong>{(interestRatio * 100).toFixed(1)}%</strong></div><div><span>Latest actual net income</span><strong>₹{formatCompact(latestNet)}</strong></div><div><span>Forecast horizon</span><strong>2 years</strong></div><p>Defaults come from historical CAGR and latest actual cost ratios. Change an assumption to test a different scenario.</p></div></article>
               </div>
               <article className="revenue-dashboard-card revenue-forecast-table-card"><h2>Forecast by business line</h2><div className="revenue-table-wrapper"><table className="revenue-table"><thead><tr><th>Business line</th>{projections.map((item) => <th key={item.year}>{item.year}</th>)}</tr></thead><tbody>{lines.map((row, index) => <tr key={row}><td>{row}</td>{projections.map((item) => <td key={item.year}>₹{formatCompact(item.projectedLines[index])}</td>)}</tr>)}<tr className="total-row"><td>Total projected revenue</td>{projections.map((item) => <td key={item.year}>₹{formatCompact(item.projectedRevenue)}</td>)}</tr></tbody></table></div></article>
