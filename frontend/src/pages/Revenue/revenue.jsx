@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from "react";
 import {
   Bar,
@@ -974,16 +973,25 @@ function Revenue() {
           <div className="revenue-year-pills" aria-label="Choose overview financial year">{financialYears.map((year, index) => <button type="button" className={`${index === financialYears.length - 1 ? "current" : ""} ${selectedFinancialYear === year ? "selected" : ""}`} key={year} onClick={() => setSelectedFinancialYear(year)}>{year}</button>)}</div>
           <div className="revenue-kpi-grid">
             {[
-              { label: "Total Revenue", value: focusYear ? revenueTotals[focusYear] : 0 },
-              { label: "Total Expenditure", value: focusYear ? expenditureTotals[focusYear] : 0 },
-              { label: "Total Salary", value: focusYear ? salaryTotals[focusYear] : 0 },
-              { label: "Net Income", value: focusYear ? netIncome[focusYear] : 0, dark: true },
-            ].map((item) => (
-              <article className={`revenue-kpi-card ${item.dark ? "dark" : ""}`} key={item.label}>
-                <span>{item.label}</span><strong>₹{formatCompact(item.value)}</strong>
-                <small>{focusYear || "No financial year yet"}</small>
-              </article>
-            ))}
+              { label: "Total Revenue", series: revenueTotals, value: focusYear ? revenueTotals[focusYear] : 0 },
+              { label: "Total Expenditure", series: expenditureTotals, cost: true, value: focusYear ? expenditureTotals[focusYear] : 0 },
+              { label: "Total Salary", series: salaryTotals, cost: true, value: focusYear ? salaryTotals[focusYear] : 0 },
+              { label: "Net Income", series: netIncome, value: focusYear ? netIncome[focusYear] : 0, dark: true },
+            ].map((item) => {
+              const previousYear = financialYears[financialYears.indexOf(focusYear) - 1];
+              const previousValue = previousYear ? item.series[previousYear] : null;
+              const change = previousValue > 0 ? ((item.value - previousValue) / previousValue) * 100 : null;
+              return (
+                <article className={`revenue-kpi-card ${item.dark ? "dark" : ""}`} key={item.label}>
+                  <span>{item.label}</span><strong>₹{formatCompact(item.value)}</strong>
+                  <small className={change === null ? "" : (item.cost ? change <= 0 : change >= 0) ? "up" : "down"}>
+                    {change === null
+                      ? (focusYear || "No financial year yet")
+                      : `${change >= 0 ? "▲" : "▼"} ${Math.abs(change).toFixed(1)}% vs ${previousYear}`}
+                  </small>
+                </article>
+              );
+            })}
           </div>
           <div className="revenue-overview-grid revenue-chart-row">
             <article className="revenue-dashboard-card revenue-chart-card">
@@ -992,13 +1000,13 @@ function Revenue() {
               <div className="revenue-chart-frame revenue-chart-frame-tall">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartYears} margin={{ top: 12, right: 12, left: 4, bottom: 4 }} barGap={5}>
-                    <CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="shortLabel" tick={{ fill: "#667991", fontSize: 11 }} axisLine={{ stroke: "#cbd5e1" }} tickLine={false} />
-                    <YAxis tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#667991", fontSize: 10 }} axisLine={false} tickLine={false} width={58} />
-                    <Tooltip formatter={(value, name) => [formatChartAmount(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #dbe3ee", fontSize: 12 }} />
+                    <CartesianGrid stroke="#eee9dc" strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="shortLabel" tick={{ fill: "#718096", fontSize: 11 }} axisLine={{ stroke: "#e4dcc9" }} tickLine={false} />
+                    <YAxis tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#718096", fontSize: 10 }} axisLine={false} tickLine={false} width={58} />
+                    <Tooltip formatter={(value, name) => [formatChartAmount(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} />
                     <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
-                    <Bar dataKey="revenue" name="Revenue" fill="#173f6b" radius={[5, 5, 0, 0]} maxBarSize={28} />
-                    <Bar dataKey="costs" name="Expenditure + Salary" fill="#e5ad3b" radius={[5, 5, 0, 0]} maxBarSize={28} />
+                    <Bar dataKey="revenue" name="Revenue" fill="#102a43" radius={[5, 5, 0, 0]} maxBarSize={28} />
+                    <Bar dataKey="costs" name="Expenditure + Salary" fill="#c9a227" radius={[5, 5, 0, 0]} maxBarSize={28} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -1009,14 +1017,14 @@ function Revenue() {
               <div className="revenue-chart-frame revenue-chart-frame-tall">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartYears.slice(1)} margin={{ top: 12, right: 12, left: 4, bottom: 4 }} barGap={7}>
-                    <CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="shortLabel" tick={{ fill: "#667991", fontSize: 11 }} axisLine={{ stroke: "#cbd5e1" }} tickLine={false} />
-                    <YAxis tickFormatter={(value) => `${value}%`} tick={{ fill: "#667991", fontSize: 10 }} axisLine={false} tickLine={false} width={42} />
-                    <ReferenceLine y={0} stroke="#9aa9ba" />
-                    <Tooltip formatter={(value, name) => [formatChartPercent(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #dbe3ee", fontSize: 12 }} />
+                    <CartesianGrid stroke="#eee9dc" strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="shortLabel" tick={{ fill: "#718096", fontSize: 11 }} axisLine={{ stroke: "#e4dcc9" }} tickLine={false} />
+                    <YAxis tickFormatter={(value) => `${value}%`} tick={{ fill: "#718096", fontSize: 10 }} axisLine={false} tickLine={false} width={42} />
+                    <ReferenceLine y={0} stroke="#c4bda9" />
+                    <Tooltip formatter={(value, name) => [formatChartPercent(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} />
                     <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
-                    <Bar dataKey="revenueGrowth" name="Revenue growth" fill="#173f6b" radius={[4, 4, 0, 0]} maxBarSize={24} />
-                    <Bar dataKey="netIncomeGrowth" name="Net income growth" fill="#28a18c" radius={[4, 4, 0, 0]} maxBarSize={24} />
+                    <Bar dataKey="revenueGrowth" name="Revenue growth" fill="#102a43" radius={[4, 4, 0, 0]} maxBarSize={24} />
+                    <Bar dataKey="netIncomeGrowth" name="Net income growth" fill="#21845d" radius={[4, 4, 0, 0]} maxBarSize={24} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -1039,23 +1047,23 @@ function Revenue() {
                 const afterTax = afterShared - tax;
                 const net = year ? netIncome[year] || 0 : 0;
                 const steps = [
-                  { label: "Revenue", start: 0, end: revenueValue, value: revenueValue, kind: "total", color: "#173f6b" },
-                  { label: "Direct costs", start: revenueValue, end: contribution, value: -directCosts, kind: "cost", color: "#e5ad3b" },
-                  { label: "Contribution", start: 0, end: contribution, value: contribution, kind: "subtotal", color: "#4d83b5" },
-                  { label: "Shared costs", start: contribution, end: afterShared, value: -sharedCosts, kind: "cost", color: "#e5ad3b" },
-                  { label: "Income tax", start: afterShared, end: afterTax, value: -tax, kind: "tax", color: "#d66b4f" },
-                  { label: "Interest", start: afterTax, end: afterTax + interest, value: interest, kind: "interest", color: "#28a18c" },
-                  { label: "Net income", start: 0, end: net, value: net, kind: "total", color: "#173f6b" },
+                  { label: "Revenue", start: 0, end: revenueValue, value: revenueValue, kind: "total", color: "#102a43" },
+                  { label: "Direct costs", start: revenueValue, end: contribution, value: -directCosts, kind: "cost", color: "#c9a227" },
+                  { label: "Contribution", start: 0, end: contribution, value: contribution, kind: "subtotal", color: "#1d4568" },
+                  { label: "Shared costs", start: contribution, end: afterShared, value: -sharedCosts, kind: "cost", color: "#c9a227" },
+                  { label: "Income tax", start: afterShared, end: afterTax, value: -tax, kind: "tax", color: "#b64d43" },
+                  { label: "Interest", start: afterTax, end: afterTax + interest, value: interest, kind: "interest", color: "#21845d" },
+                  { label: "Net income", start: 0, end: net, value: net, kind: "total", color: "#102a43" },
                 ].map((item) => ({ ...item, base: Math.min(item.start, item.end), increase: Math.max(0, item.end - item.start), decrease: Math.max(0, item.start - item.end) }));
                 return (
                   <div className="revenue-chart-frame revenue-waterfall-frame">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={steps} margin={{ top: 12, right: 8, left: 0, bottom: 8 }}>
-                        <CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} />
-                        <XAxis dataKey="label" interval={0} angle={-17} textAnchor="end" height={52} tick={{ fill: "#667991", fontSize: 10 }} axisLine={{ stroke: "#cbd5e1" }} tickLine={false} />
-                        <YAxis tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#667991", fontSize: 10 }} axisLine={false} tickLine={false} width={55} />
-                        <Tooltip formatter={(value, name, props) => [formatChartAmount(props?.payload?.value), props?.payload?.label || name]} contentStyle={{ borderRadius: 9, border: "1px solid #dbe3ee", fontSize: 12 }} />
-                        <ReferenceLine y={0} stroke="#9aa9ba" />
+                        <CartesianGrid stroke="#eee9dc" strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="label" interval={0} angle={-17} textAnchor="end" height={52} tick={{ fill: "#718096", fontSize: 10 }} axisLine={{ stroke: "#e4dcc9" }} tickLine={false} />
+                        <YAxis tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#718096", fontSize: 10 }} axisLine={false} tickLine={false} width={55} />
+                        <Tooltip formatter={(value, name, props) => [formatChartAmount(props?.payload?.value), props?.payload?.label || name]} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} />
+                        <ReferenceLine y={0} stroke="#c4bda9" />
                         <Bar dataKey="base" stackId="bridge" fill="transparent" isAnimationActive={false} />
                         <Bar dataKey="increase" stackId="bridge" name="Increase" isAnimationActive={false} radius={[4, 4, 0, 0]}>
                           {steps.map((item) => <Cell key={item.label} fill={item.color} />)}
@@ -1075,14 +1083,14 @@ function Revenue() {
               <div className="revenue-chart-frame revenue-chart-frame-tall">
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={chartYears} margin={{ top: 12, right: 8, left: 0, bottom: 4 }}>
-                    <CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="shortLabel" tick={{ fill: "#667991", fontSize: 10 }} axisLine={{ stroke: "#cbd5e1" }} tickLine={false} />
-                    <YAxis yAxisId="revenue" tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#667991", fontSize: 9 }} axisLine={false} tickLine={false} width={52} />
-                    <YAxis yAxisId="net" orientation="right" tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#667991", fontSize: 9 }} axisLine={false} tickLine={false} width={48} />
-                    <Tooltip formatter={(value, name) => [formatChartAmount(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #dbe3ee", fontSize: 12 }} />
+                    <CartesianGrid stroke="#eee9dc" strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="shortLabel" tick={{ fill: "#718096", fontSize: 10 }} axisLine={{ stroke: "#e4dcc9" }} tickLine={false} />
+                    <YAxis yAxisId="revenue" tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#718096", fontSize: 9 }} axisLine={false} tickLine={false} width={52} />
+                    <YAxis yAxisId="net" orientation="right" tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#718096", fontSize: 9 }} axisLine={false} tickLine={false} width={48} />
+                    <Tooltip formatter={(value, name) => [formatChartAmount(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} />
                     <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
-                    <Line yAxisId="revenue" type="monotone" dataKey="revenue" name="Revenue" stroke="#173f6b" strokeWidth={3} dot={{ r: 3, fill: "#173f6b" }} activeDot={{ r: 5 }} connectNulls />
-                    <Line yAxisId="net" type="monotone" dataKey="netIncome" name="Net income" stroke="#e5ad3b" strokeWidth={3} dot={{ r: 3, fill: "#e5ad3b" }} activeDot={{ r: 5 }} connectNulls />
+                    <Line yAxisId="revenue" type="monotone" dataKey="revenue" name="Revenue" stroke="#102a43" strokeWidth={3} dot={{ r: 3, fill: "#102a43" }} activeDot={{ r: 5 }} connectNulls />
+                    <Line yAxisId="net" type="monotone" dataKey="netIncome" name="Net income" stroke="#c9a227" strokeWidth={3} dot={{ r: 3, fill: "#c9a227" }} activeDot={{ r: 5 }} connectNulls />
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>
@@ -1095,14 +1103,14 @@ function Revenue() {
               <div className="revenue-chart-frame revenue-chart-frame-medium">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartYears} margin={{ top: 12, right: 8, left: 0, bottom: 4 }}>
-                    <CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="shortLabel" tick={{ fill: "#667991", fontSize: 10 }} axisLine={{ stroke: "#cbd5e1" }} tickLine={false} />
-                    <YAxis tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#667991", fontSize: 9 }} axisLine={false} tickLine={false} width={52} />
-                    <Tooltip formatter={(value, name) => [formatChartAmount(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #dbe3ee", fontSize: 12 }} />
+                    <CartesianGrid stroke="#eee9dc" strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="shortLabel" tick={{ fill: "#718096", fontSize: 10 }} axisLine={{ stroke: "#e4dcc9" }} tickLine={false} />
+                    <YAxis tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#718096", fontSize: 9 }} axisLine={false} tickLine={false} width={52} />
+                    <Tooltip formatter={(value, name) => [formatChartAmount(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} />
                     <Legend wrapperStyle={{ fontSize: 10, paddingTop: 8 }} />
-                    <Bar dataKey="recruitment" name="Recruitment" stackId="business" fill="#173f6b" />
-                    <Bar dataKey="franchisee" name="Franchisee" stackId="business" fill="#e5ad3b" />
-                    <Bar dataKey="jobPortal" name="Job portal" stackId="business" fill="#4c9b91" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="recruitment" name="Recruitment" stackId="business" fill="#102a43" />
+                    <Bar dataKey="franchisee" name="Franchisee" stackId="business" fill="#c9a227" />
+                    <Bar dataKey="jobPortal" name="Job portal" stackId="business" fill="#8fa6bd" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -1114,11 +1122,11 @@ function Revenue() {
               <div className="revenue-chart-frame revenue-chart-frame-medium">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={chartYears} margin={{ top: 14, right: 12, left: 4, bottom: 4 }}>
-                    <CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="shortLabel" tick={{ fill: "#667991", fontSize: 10 }} axisLine={{ stroke: "#cbd5e1" }} tickLine={false} />
-                    <YAxis tickFormatter={(value) => `${value}%`} tick={{ fill: "#667991", fontSize: 9 }} axisLine={false} tickLine={false} width={42} />
-                    <Tooltip formatter={(value) => [formatChartPercent(value), "Net income margin"]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #dbe3ee", fontSize: 12 }} />
-                    <Line type="monotone" dataKey="netMargin" name="Net income margin" stroke="#28a18c" strokeWidth={3} dot={{ r: 3, fill: "#28a18c" }} activeDot={{ r: 5 }} connectNulls />
+                    <CartesianGrid stroke="#eee9dc" strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="shortLabel" tick={{ fill: "#718096", fontSize: 10 }} axisLine={{ stroke: "#e4dcc9" }} tickLine={false} />
+                    <YAxis tickFormatter={(value) => `${value}%`} tick={{ fill: "#718096", fontSize: 9 }} axisLine={false} tickLine={false} width={42} />
+                    <Tooltip formatter={(value) => [formatChartPercent(value), "Net income margin"]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} />
+                    <Line type="monotone" dataKey="netMargin" name="Net income margin" stroke="#21845d" strokeWidth={3} dot={{ r: 3, fill: "#21845d" }} activeDot={{ r: 5 }} connectNulls />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
@@ -1132,11 +1140,11 @@ function Revenue() {
                 const year = focusYear;
                 const base = year ? revenueTotals[year] || 0 : 0;
                 const ratios = [
-                  ["Salary", year ? salaryTotals[year] || 0 : 0, "#2f6f9f"],
-                  ["Direct + other expenditure", year ? expenditureTotals[year] || 0 : 0, "#e6a52e"],
+                  ["Salary", year ? salaryTotals[year] || 0 : 0, "#102a43"],
+                  ["Direct + other expenditure", year ? expenditureTotals[year] || 0 : 0, "#c9a227"],
                 ];
                 const ratioData = ratios.map(([label, amount, color]) => ({ label, ratio: base > 0 ? (amount / base) * 100 : 0, color }));
-                return <div className="revenue-chart-frame revenue-cost-chart-frame"><ResponsiveContainer width="100%" height="100%"><BarChart data={ratioData} layout="vertical" margin={{ top: 8, right: 18, left: 10, bottom: 8 }}><CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" horizontal={false} /><XAxis type="number" domain={[0, "auto"]} tickFormatter={(value) => `${value}%`} tick={{ fill: "#667991", fontSize: 10 }} axisLine={{ stroke: "#cbd5e1" }} tickLine={false} /><YAxis type="category" dataKey="label" width={130} tick={{ fill: "#526b86", fontSize: 10 }} axisLine={false} tickLine={false} /><Tooltip formatter={(value) => [formatChartPercent(value), "Share of revenue"]} contentStyle={{ borderRadius: 9, border: "1px solid #dbe3ee", fontSize: 12 }} /><Bar dataKey="ratio" name="Share of revenue" radius={[0, 5, 5, 0]} maxBarSize={24}>{ratioData.map((item) => <Cell key={item.label} fill={item.color} />)}</Bar></BarChart></ResponsiveContainer></div>;
+                return <div className="revenue-chart-frame revenue-cost-chart-frame"><ResponsiveContainer width="100%" height="100%"><BarChart data={ratioData} layout="vertical" margin={{ top: 8, right: 18, left: 10, bottom: 8 }}><CartesianGrid stroke="#eee9dc" strokeDasharray="3 3" horizontal={false} /><XAxis type="number" domain={[0, "auto"]} tickFormatter={(value) => `${value}%`} tick={{ fill: "#718096", fontSize: 10 }} axisLine={{ stroke: "#e4dcc9" }} tickLine={false} /><YAxis type="category" dataKey="label" width={130} tick={{ fill: "#526b86", fontSize: 10 }} axisLine={false} tickLine={false} /><Tooltip formatter={(value) => [formatChartPercent(value), "Share of revenue"]} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} /><Bar dataKey="ratio" name="Share of revenue" radius={[0, 5, 5, 0]} maxBarSize={24}>{ratioData.map((item) => <Cell key={item.label} fill={item.color} />)}</Bar></BarChart></ResponsiveContainer></div>;
               })()}
             </article>
             <article className="revenue-dashboard-card">
@@ -1202,7 +1210,7 @@ function Revenue() {
             return <>
               <div className="revenue-forecast-grid">{projections.map((item) => <article className="revenue-dashboard-card" key={item.year}><span className="revenue-modal-eyebrow">ESTIMATE · {forecastScenario.toUpperCase()} CASE</span><h2>{item.year}</h2><div className="revenue-forecast-metric"><small>Estimated revenue</small><strong>₹{formatCompact(item.projectedRevenue)}</strong></div><div className="revenue-forecast-metric"><small>Estimated net income</small><strong>₹{formatCompact(item.projectedNet)}</strong></div><p>Calculated from each business line's historical CAGR and the latest actual cost and interest ratios.</p></article>)}</div>
               <div className="revenue-forecast-lower-grid">
-                <article className="revenue-dashboard-card revenue-chart-card"><h2>Actuals and two-year forecast</h2><p className="subheading">Solid lines show actuals; dashed lines show scenario estimates.</p><div className="revenue-chart-frame revenue-chart-frame-tall"><ResponsiveContainer width="100%" height="100%"><ComposedChart data={forecastChartData} margin={{ top: 12, right: 12, left: 2, bottom: 4 }}><CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" tick={{ fill: "#667991", fontSize: 10 }} axisLine={{ stroke: "#cbd5e1" }} tickLine={false} /><YAxis yAxisId="revenue" tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#667991", fontSize: 9 }} axisLine={false} tickLine={false} width={52} /><YAxis yAxisId="net" orientation="right" tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#667991", fontSize: 9 }} axisLine={false} tickLine={false} width={48} /><Tooltip formatter={(value, name) => [formatChartAmount(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #dbe3ee", fontSize: 12 }} /><Legend wrapperStyle={{ fontSize: 10, paddingTop: 8 }} /><Line yAxisId="revenue" type="monotone" dataKey="actualRevenue" name="Actual revenue" stroke="#173f6b" strokeWidth={3} dot={{ r: 3 }} connectNulls={false} /><Line yAxisId="revenue" type="monotone" dataKey="forecastRevenue" name="Forecast revenue" stroke="#173f6b" strokeWidth={3} strokeDasharray="7 5" dot={{ r: 4, fill: "#e5ad3b", stroke: "#173f6b" }} connectNulls /><Line yAxisId="net" type="monotone" dataKey="actualNet" name="Actual net income" stroke="#28a18c" strokeWidth={2.5} dot={{ r: 3 }} connectNulls={false} /><Line yAxisId="net" type="monotone" dataKey="forecastNet" name="Forecast net income" stroke="#28a18c" strokeWidth={2.5} strokeDasharray="7 5" dot={{ r: 4, fill: "#e5ad3b", stroke: "#28a18c" }} connectNulls /></ComposedChart></ResponsiveContainer></div></article>
+                <article className="revenue-dashboard-card revenue-chart-card"><h2>Actuals and two-year forecast</h2><p className="subheading">Solid lines show actuals; dashed lines show scenario estimates.</p><div className="revenue-chart-frame revenue-chart-frame-tall"><ResponsiveContainer width="100%" height="100%"><ComposedChart data={forecastChartData} margin={{ top: 12, right: 12, left: 2, bottom: 4 }}><CartesianGrid stroke="#eee9dc" strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" tick={{ fill: "#718096", fontSize: 10 }} axisLine={{ stroke: "#e4dcc9" }} tickLine={false} /><YAxis yAxisId="revenue" tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#718096", fontSize: 9 }} axisLine={false} tickLine={false} width={52} /><YAxis yAxisId="net" orientation="right" tickFormatter={(value) => formatCompact(value)} tick={{ fill: "#718096", fontSize: 9 }} axisLine={false} tickLine={false} width={48} /><Tooltip formatter={(value, name) => [formatChartAmount(value), name]} labelFormatter={(label, payload) => payload?.[0]?.payload?.year || label} contentStyle={{ borderRadius: 9, border: "1px solid #e4dcc9", fontSize: 12 }} /><Legend wrapperStyle={{ fontSize: 10, paddingTop: 8 }} /><Line yAxisId="revenue" type="monotone" dataKey="actualRevenue" name="Actual revenue" stroke="#102a43" strokeWidth={3} dot={{ r: 3 }} connectNulls={false} /><Line yAxisId="revenue" type="monotone" dataKey="forecastRevenue" name="Forecast revenue" stroke="#102a43" strokeWidth={3} strokeDasharray="7 5" dot={{ r: 4, fill: "#c9a227", stroke: "#102a43" }} connectNulls /><Line yAxisId="net" type="monotone" dataKey="actualNet" name="Actual net income" stroke="#21845d" strokeWidth={2.5} dot={{ r: 3 }} connectNulls={false} /><Line yAxisId="net" type="monotone" dataKey="forecastNet" name="Forecast net income" stroke="#21845d" strokeWidth={2.5} strokeDasharray="7 5" dot={{ r: 4, fill: "#c9a227", stroke: "#21845d" }} connectNulls /></ComposedChart></ResponsiveContainer></div></article>
                 <article className="revenue-dashboard-card"><h2>Forecast assumptions</h2><p className="subheading">Derived from the actual figures entered in the Revenue module.</p><div className="revenue-assumption-table"><div><b>Editable assumption</b><b>Annual rate</b></div>{lines.map((row, index) => <label className="revenue-assumption-input-row" key={row}><span>{row.replace(" Revenue", "")} growth (historical CAGR default)</span><input type="number" min="-50" max="50" step="0.5" value={forecastGrowthOverrides[row] ?? (baseGrowth[index] * 100).toFixed(1)} onChange={(event) => setForecastGrowthOverrides((previous) => ({...previous, [row]: event.target.value}))} /></label>)}<label className="revenue-assumption-input-row"><span>Expenditure + salary / revenue</span><input type="number" min="0" max="200" step="0.5" value={forecastCostRatioOverride === "" ? (historicalCostRatio * 100).toFixed(1) : forecastCostRatioOverride} onChange={(event) => setForecastCostRatioOverride(event.target.value)} /></label><div><span>Scenario adjustment</span><strong>{scenarioAdjustment >= 0 ? "+" : ""}{(scenarioAdjustment * 100).toFixed(0)} percentage points</strong></div><div><span>Interest / revenue</span><strong>{(interestRatio * 100).toFixed(1)}%</strong></div><div><span>Latest actual net income</span><strong>₹{formatCompact(latestNet)}</strong></div><div><span>Forecast horizon</span><strong>2 years</strong></div><p>Defaults come from historical CAGR and latest actual cost ratios. Change an assumption to test a different scenario.</p></div></article>
               </div>
               <article className="revenue-dashboard-card revenue-forecast-table-card"><h2>Forecast by business line</h2><div className="revenue-table-wrapper"><table className="revenue-table"><thead><tr><th>Business line</th>{projections.map((item) => <th key={item.year}>{item.year}</th>)}</tr></thead><tbody>{lines.map((row, index) => <tr key={row}><td>{row}</td>{projections.map((item) => <td key={item.year}>₹{formatCompact(item.projectedLines[index])}</td>)}</tr>)}<tr className="total-row"><td>Total projected revenue</td>{projections.map((item) => <td key={item.year}>₹{formatCompact(item.projectedRevenue)}</td>)}</tr></tbody></table></div></article>

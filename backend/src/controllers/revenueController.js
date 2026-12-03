@@ -1,4 +1,3 @@
-
 const { createClient } = require("@supabase/supabase-js");
 
 /* =========================================================
@@ -19,7 +18,8 @@ const supabase =
 
 const TABLE_NAME = "revenue";
 
-// Financial years are read dynamically from the existing revenue table.
+// Financial years are read from the existing revenue table.
+// Do not maintain a second hardcoded year list in the application.
 function sortFinancialYears(years) {
   return [...new Set((years || []).filter(Boolean))].sort((a, b) => {
     const startA = Number(String(a).match(/\d{4}/)?.[0] || 0);
@@ -159,6 +159,7 @@ function calculateNetIncomeForYear(
     year
   );
 
+  // Income Tax is a fixed amount.
   const incomeTax = getValue(
     expenditure,
     "Income Tax",
@@ -241,6 +242,7 @@ function convertDatabaseRowsToFrontend(rows, financialYears) {
     result.expenditure["Job portal Expenditure"][year] =
       String(row.job_portal_expenditure ?? "");
 
+    // Frontend Other Expenditure maps to other_expenses.
     result.expenditure["Other Expenditure"][year] =
       String(row.other_expenses ?? "");
 
@@ -349,9 +351,7 @@ async function getRevenueData(req, res) {
     }
 
     const rows = data || [];
-    const financialYears = sortFinancialYears(
-      rows.map((row) => row.financial_year)
-    );
+    const financialYears = sortFinancialYears(rows.map((row) => row.financial_year));
 
     return res.status(200).json({
       success: true,
@@ -448,10 +448,7 @@ async function saveRevenueData(req, res) {
     });
 
     // Save only years that already exist in the revenue table.
-    const financialYears = sortFinancialYears(
-      (existingRows || []).map((row) => row.financial_year)
-    );
-
+    const financialYears = sortFinancialYears((existingRows || []).map((row) => row.financial_year));
     for (const year of financialYears) {
       const calculated = calculateNetIncomeForYear(
         year,
@@ -626,15 +623,12 @@ async function saveRevenueData(req, res) {
     }
 
     const rows = savedRows || [];
-    const years = sortFinancialYears(
-      rows.map((row) => row.financial_year)
-    );
 
     return res.status(200).json({
       success: true,
       message: "Revenue data saved successfully.",
-      years,
-      data: convertDatabaseRowsToFrontend(rows, years),
+      years: sortFinancialYears(rows.map((row) => row.financial_year)),
+      data: convertDatabaseRowsToFrontend(rows, sortFinancialYears(rows.map((row) => row.financial_year))),
       count: rows.length,
     });
   } catch (error) {
@@ -651,200 +645,80 @@ async function saveRevenueData(req, res) {
 /* =========================================================
    ADD FINANCIAL YEAR
    POST /api/revenue/years
+   Creates a zero-initialized row in the existing revenue table.
 ========================================================= */
-
 async function addFinancialYear(req, res) {
   try {
     if (!supabase) {
-      return res.status(500).json({
-        success: false,
-        message: "Supabase configuration is missing.",
-      });
+      return res.status(500).json({ success: false, message: "Supabase configuration is missing." });
     }
 
-    const financialYear = String(
-      req.body?.financial_year || ""
-    ).trim();
-
+    const financialYear = String(req.body?.financial_year || "").trim();
     const match = financialYear.match(/^FY\s*(\d{4})-(\d{4})$/i);
-
     if (!match || Number(match[2]) !== Number(match[1]) + 1) {
-      return res.status(400).json({
-        success: false,
-        message: "Enter a valid financial year, for example FY 2026-2027.",
-      });
+      return res.status(400).json({ success: false, message: "Enter a valid financial year, for example FY 2026-2027." });
     }
 
     const { data: existing, error: lookupError } = await supabase
-      .from(TABLE_NAME)
-      .select("id, financial_year")
-      .eq("financial_year", `FY ${match[1]}-${match[2]}`)
-      .maybeSingle();
-
+      .from(TABLE_NAME).select("id, financial_year").eq("financial_year", `FY ${match[1]}-${match[2]}`).maybeSingle();
     if (lookupError) throw lookupError;
-
     if (existing) {
-      return res.status(409).json({
-        success: false,
-        message: "This financial year already exists.",
-      });
+      return res.status(409).json({ success: false, message: "This financial year already exists." });
     }
 
     const year = `FY ${match[1]}-${match[2]}`;
     const now = new Date().toISOString();
+
+    // The Add Entry form sends the year's figures in req.body.data.
+    // Read them instead of always inserting zeros.
     const entry = req.body?.data || {};
-
-    const value = (section, label) => {
-      const raw = section?.[label];
-
-      if (raw === "" || raw === null || raw === undefined) {
-        return 0;
+    const amount = (value, label) => {
+      if (value === "" || value === null || value === undefined) return 0;
+      const number = Number(value);
+      if (!Number.isFinite(number) || number < 0) {
+        const error = new Error(`${label} must be a number of zero or more.`);
+        error.status = 400;
+        throw error;
       }
-
-      const amount = Number(raw);
-      return Number.isFinite(amount) && amount >= 0 ? amount : 0;
+      return roundToTwo(number);
     };
+    const field = (section, row) => amount(entry?.[section]?.[row], row);
 
-    const requiredRows = [
-      [entry.revenue, "Recruitment Revenue"],
-      [entry.revenue, "Franchisee Revenue"],
-      [entry.revenue, "Job portal Revenue"],
-      [entry.expenditure, "Recruitment Expenditure"],
-      [entry.expenditure, "Franchisee Expenditure"],
-      [entry.expenditure, "Job portal Expenditure"],
-      [entry.expenditure, "Other Expenditure"],
-      [entry.expenditure, "Depreciation"],
-      [entry.expenditure, "Income Tax"],
-      [entry.salary, "Recruitment Salary"],
-      [entry.salary, "Franchisee Salary"],
-      [entry.salary, "Director Salary"],
-      [entry.salary, "Key Executive Salary"],
-    ];
-
-    const missing = requiredRows.some(
-      ([section, label]) =>
-        section?.[label] === "" ||
-        section?.[label] === null ||
-        section?.[label] === undefined
-    );
-
-    if (missing) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Complete all required Revenue, Expenditure and Salary fields before adding this year.",
-      });
-    }
+    const tds = amount(entry.tds, "TDS");
+    const director = amount(entry.netIncomeBreakdown?.Director, "Director");
+    const keyExpenses = amount(entry.netIncomeBreakdown?.["Key Expenses"], "Key Expenses");
+    const leadGeneration = amount(entry.netIncomeBreakdown?.["Lead Generation"], "Lead Generation");
 
     const newRow = {
       financial_year: year,
-
-      recruitment_revenue: value(
-        entry.revenue,
-        "Recruitment Revenue"
-      ),
-      franchisee_revenue: value(
-        entry.revenue,
-        "Franchisee Revenue"
-      ),
-      job_portal_revenue: value(
-        entry.revenue,
-        "Job portal Revenue"
-      ),
-
-      recruitment_expenditure: value(
-        entry.expenditure,
-        "Recruitment Expenditure"
-      ),
-      franchisee_expenditure: value(
-        entry.expenditure,
-        "Franchisee Expenditure"
-      ),
-      job_portal_expenditure: value(
-        entry.expenditure,
-        "Job portal Expenditure"
-      ),
-      other_expenses: value(
-        entry.expenditure,
-        "Other Expenditure"
-      ),
-      depreciation: value(
-        entry.expenditure,
-        "Depreciation"
-      ),
-      income_tax_amount: value(
-        entry.expenditure,
-        "Income Tax"
-      ),
-
-      recruitment_salary: value(
-        entry.salary,
-        "Recruitment Salary"
-      ),
-      franchisee_salary: value(
-        entry.salary,
-        "Franchisee Salary"
-      ),
-      director_salary: value(
-        entry.salary,
-        "Director Salary"
-      ),
-      key_executive_salary: value(
-        entry.salary,
-        "Key Executive Salary"
-      ),
-
-      interest_received: value(
-        { amount: entry.interestReceived },
-        "amount"
-      ),
-
-      tds: value({ amount: entry.tds }, "amount"),
-
-      director: value(
-        entry.netIncomeBreakdown,
-        "Director"
-      ),
-      key_expenses: value(
-        entry.netIncomeBreakdown,
-        "Key Expenses"
-      ),
-      lead_generation: value(
-        entry.netIncomeBreakdown,
-        "Lead Generation"
-      ),
-
-      net_amount:
-        value({ amount: entry.tds }, "amount") +
-        value(entry.netIncomeBreakdown, "Director") +
-        value(entry.netIncomeBreakdown, "Key Expenses") +
-        value(entry.netIncomeBreakdown, "Lead Generation"),
-
+      recruitment_revenue: field("revenue", "Recruitment Revenue"),
+      franchisee_revenue: field("revenue", "Franchisee Revenue"),
+      job_portal_revenue: field("revenue", "Job portal Revenue"),
+      recruitment_expenditure: field("expenditure", "Recruitment Expenditure"),
+      franchisee_expenditure: field("expenditure", "Franchisee Expenditure"),
+      job_portal_expenditure: field("expenditure", "Job portal Expenditure"),
+      other_expenses: field("expenditure", "Other Expenditure"),
+      depreciation: field("expenditure", "Depreciation"),
+      income_tax_amount: field("expenditure", "Income Tax"),
+      recruitment_salary: field("salary", "Recruitment Salary"),
+      franchisee_salary: field("salary", "Franchisee Salary"),
+      director_salary: field("salary", "Director Salary"),
+      key_executive_salary: field("salary", "Key Executive Salary"),
+      interest_received: amount(entry.interestReceived, "Interest Received"),
+      tds,
+      director,
+      key_expenses: keyExpenses,
+      lead_generation: leadGeneration,
+      net_amount: roundToTwo(tds + director + keyExpenses + leadGeneration),
       created_at: now,
       updated_at: now,
     };
-
-    const { data, error } = await supabase
-      .from(TABLE_NAME)
-      .insert(newRow)
-      .select("*")
-      .single();
-
+    const { data, error } = await supabase.from(TABLE_NAME).insert(newRow).select("*").single();
     if (error) throw error;
 
-    const {
-      data: allRows,
-      error: readError,
-    } = await supabase
-      .from(TABLE_NAME)
-      .select("*")
-      .order("id", { ascending: true });
-
+    const { data: allRows, error: readError } = await supabase.from(TABLE_NAME).select("*").order("id", { ascending: true });
     if (readError) throw readError;
-
-    const years = sortFinancialYears(
-      (allRows || []).map((row) => row.financial_year)
-    );
+    const years = sortFinancialYears((allRows || []).map((row) => row.financial_year));
 
     return res.status(201).json({
       success: true,
@@ -855,11 +729,7 @@ async function addFinancialYear(req, res) {
     });
   } catch (error) {
     console.error("ADD FINANCIAL YEAR ERROR:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Unable to add financial year.",
-    });
+    return res.status(error.status || 500).json({ success: false, message: error.message || "Unable to add financial year." });
   }
 }
 
