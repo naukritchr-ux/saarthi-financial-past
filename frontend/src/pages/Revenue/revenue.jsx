@@ -1156,7 +1156,7 @@ function Revenue() {
           </div>
         </div>
         <div className="rvd-banner-meta">
-          <span>Company <b>Saarthi Financial</b></span>
+          <span>Company <b>Talent Corner HR Services Pvt. Ltd.</b></span>
           <span>Period <b>{ov.periodLabel}</b></span>
           <span>Financial years <b>{financialYears.length}</b></span>
           <span>Status <b>{isLoading ? "Loading..." : isSaved ? "Saved \u00b7 Locked" : "Editing"}</b></span>
