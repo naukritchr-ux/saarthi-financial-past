@@ -18,6 +18,14 @@
   --rvd-muted: #718096;
   --rvd-good: #21845d;
   --rvd-bad: #b64d43;
+
+  /* ---- FONT SIZES: change these to resize the whole dashboard ---- */
+  --rvd-fs-title: 24px;      /* banner title */
+  --rvd-fs-card-title: 15px; /* card headings */
+  --rvd-fs-kpi: 22px;        /* big KPI numbers */
+  --rvd-fs-body: 12px;       /* tables, lists, buttons */
+  --rvd-fs-small: 11px;      /* subtitles, hints, meta strip */
+  --rvd-fs-label: 10px;      /* eyebrows, KPI labels, pills */
 }
 
 /* ---------- BANNER ---------- */
@@ -42,7 +50,7 @@
 
 .rvd-banner h1 {
   margin: 0 0 4px;
-  font-size: 26px;
+  font-size: var(--rvd-fs-title);
   font-weight: 700;
   letter-spacing: -0.3px;
   color: #fff;
@@ -50,7 +58,7 @@
 
 .rvd-banner p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--rvd-fs-body);
   color: #c9d3e0;
 }
 
@@ -65,7 +73,7 @@
   padding: 8px 18px;
   border-radius: 8px;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--rvd-fs-body);
   font-weight: 700;
   cursor: pointer;
   transition: 0.18s ease;
@@ -103,7 +111,7 @@
   gap: 8px 34px;
   padding: 12px 28px;
   background: var(--rvd-navy-2);
-  font-size: 12px;
+  font-size: var(--rvd-fs-small);
   color: #c9d3e0;
 }
 
@@ -145,7 +153,7 @@
   background: var(--rvd-paper);
   color: var(--rvd-navy);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--rvd-fs-body);
   font-weight: 700;
   text-align: left;
   cursor: pointer;
@@ -272,7 +280,7 @@
 .rvd-kpi-head span {
   max-width: 120px;
   color: #5b6b7c;
-  font-size: 10.5px;
+  font-size: var(--rvd-fs-label);
   font-weight: 800;
   letter-spacing: 0.9px;
   line-height: 1.35;
@@ -294,7 +302,7 @@
 
 .rvd-kpi strong {
   color: var(--rvd-navy);
-  font-size: 25px;
+  font-size: var(--rvd-fs-kpi);
   font-weight: 800;
   letter-spacing: -0.5px;
   line-height: 1.15;
@@ -323,7 +331,7 @@
   border-color: var(--rvd-soft-border);
 }
 
-.rvd-kpi.soft strong { font-size: 24px; }
+.rvd-kpi.soft strong { font-size: var(--rvd-fs-kpi); }
 .rvd-kpi.soft small { color: #7a7566; }
 .rvd-kpi.soft .rvd-kpi-icon { background: #ecdcae; }
 
@@ -358,7 +366,7 @@
   display: block;
   margin-bottom: 4px;
   color: #a17d16;
-  font-size: 10px;
+  font-size: var(--rvd-fs-label);
   font-weight: 800;
   letter-spacing: 1.4px;
 }
@@ -366,14 +374,14 @@
 .rvd-card h2 {
   margin: 0;
   color: var(--rvd-navy);
-  font-size: 17px;
+  font-size: var(--rvd-fs-card-title);
   font-weight: 700;
 }
 
 .rvd-sub {
   margin: 4px 0 14px;
   color: var(--rvd-muted);
-  font-size: 12px;
+  font-size: var(--rvd-fs-small);
 }
 
 /* ---------- CHARTS ---------- */
@@ -451,7 +459,7 @@
   align-items: center;
   gap: 9px;
   color: var(--rvd-navy);
-  font-size: 12.5px;
+  font-size: var(--rvd-fs-body);
 }
 
 .rvd-mix-list li span { flex: 1; }
@@ -484,7 +492,7 @@
 
 .rvd-gauge-center strong {
   color: var(--rvd-navy);
-  font-size: 28px;
+  font-size: var(--rvd-fs-kpi);
   font-weight: 800;
   letter-spacing: -0.5px;
   line-height: 1.1;
@@ -518,7 +526,7 @@
   justify-content: space-between;
   margin-bottom: 5px;
   color: var(--rvd-navy);
-  font-size: 12px;
+  font-size: var(--rvd-fs-body);
 }
 
 .rvd-ratio b { font-weight: 800; }
@@ -547,7 +555,7 @@
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 12.5px;
+  font-size: var(--rvd-fs-body);
   color: var(--rvd-navy);
 }
 
@@ -555,7 +563,7 @@
   padding: 11px 10px;
   background: var(--rvd-navy);
   color: #fff;
-  font-size: 11px;
+  font-size: var(--rvd-fs-small);
   font-weight: 700;
   text-align: left;
   white-space: nowrap;
@@ -598,7 +606,7 @@
   display: inline-block;
   padding: 4px 10px;
   border-radius: 6px;
-  font-size: 10px;
+  font-size: var(--rvd-fs-label);
   font-weight: 800;
   letter-spacing: 0.5px;
 }
@@ -611,7 +619,175 @@
   margin: 0;
   padding: 0 4px;
   color: var(--rvd-muted);
-  font-size: 12px;
+  font-size: var(--rvd-fs-small);
+}
+
+/* ---------- FORECAST PAGE ---------- */
+
+.rvd-chart-outlook { width: 100%; height: 360px; }
+
+.rvd-notice {
+  padding: 12px 18px;
+  border: 1px dashed #d7cba9;
+  border-radius: 12px;
+  background: #fbf6e7;
+  color: var(--rvd-gold-text);
+  font-size: var(--rvd-fs-small);
+  line-height: 1.55;
+}
+
+.rvd-notice strong { color: var(--rvd-navy); }
+
+.rvd-legend-note { color: var(--rvd-muted); }
+
+.rvd-assump {
+  display: flex;
+  flex-direction: column;
+}
+
+.rvd-assump-head,
+.rvd-assump-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--rvd-line);
+  color: var(--rvd-navy);
+  font-size: var(--rvd-fs-body);
+}
+
+.rvd-assump-head {
+  padding-top: 0;
+  color: var(--rvd-muted);
+  font-size: var(--rvd-fs-label);
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.rvd-assump-head b { font-weight: 800; }
+.rvd-assump-row strong { font-weight: 800; white-space: nowrap; }
+
+.rvd-assump-row input {
+  width: 84px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--rvd-border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--rvd-navy);
+  font: inherit;
+  font-size: var(--rvd-fs-body);
+  font-weight: 700;
+  text-align: right;
+}
+
+.rvd-assump-row input:focus {
+  outline: none;
+  border-color: var(--rvd-gold);
+  box-shadow: 0 0 0 3px #c9a22720;
+}
+
+.rvd-note {
+  margin: 12px 0 0;
+  color: var(--rvd-muted);
+  font-size: var(--rvd-fs-small);
+  line-height: 1.5;
+}
+
+.rvd-forecast-table tfoot td {
+  padding: 13px 10px;
+  background: var(--rvd-soft);
+  border-top: 2px solid var(--rvd-gold);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.rvd-forecast-table tfoot td:first-child { padding-left: 14px; border-radius: 0 0 0 8px; }
+.rvd-forecast-table tfoot td:last-child { padding-right: 14px; border-radius: 0 0 8px 0; }
+.rvd-forecast-table tbody tr:last-child td { border-bottom: 1px solid var(--rvd-line); }
+
+/* ---------- REVENUE DATA PAGE ---------- */
+
+.rvd-data-screen { gap: 16px; }
+
+.revenue-page .rvd-data-card { margin: 0; box-shadow: none; }
+
+.rvd-data-head { margin-bottom: 14px; }
+
+.revenue-page .rvd-data-card .revenue-table,
+.revenue-page .rvd-data-card .overall-revenue-table,
+.revenue-page .rvd-data-card .net-income-breakdown-table {
+  min-width: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--rvd-fs-body);
+}
+
+.revenue-page .rvd-data-card th {
+  padding: 11px 12px;
+  border: 0;
+  background: var(--rvd-navy);
+  color: #fff;
+  font-size: var(--rvd-fs-small);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.revenue-page .rvd-data-card th:first-child { border-radius: 8px 0 0 8px; background: var(--rvd-navy); color: #fff; }
+.revenue-page .rvd-data-card th:last-child { border-radius: 0 8px 8px 0; }
+
+.revenue-page .rvd-data-card td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--rvd-line);
+  color: var(--rvd-navy);
+}
+
+.revenue-page .rvd-data-card th:first-child,
+.revenue-page .rvd-data-card td:first-child { min-width: 170px; }
+
+.revenue-page .rvd-data-card td:first-child {
+  background: var(--rvd-paper);
+  font-weight: 700;
+}
+
+.revenue-page .rvd-data-card tr.total-row td {
+  border-top: 2px solid var(--rvd-gold);
+  border-bottom: 0;
+  background: var(--rvd-soft);
+  font-weight: 800;
+}
+
+.revenue-page .rvd-data-card tr.total-row td:first-child { background: var(--rvd-soft); border-radius: 0 0 0 8px; }
+.revenue-page .rvd-data-card tr.total-row td:last-child { border-radius: 0 0 8px 0; }
+
+.revenue-page .rvd-data-card tr.net-income-row td {
+  border-bottom: 0;
+  background: var(--rvd-navy);
+  color: #fff;
+  font-size: var(--rvd-fs-body);
+  font-weight: 800;
+}
+
+.revenue-page .rvd-data-card tr.net-income-row td:first-child { background: var(--rvd-navy); color: #f0ce68; border-radius: 8px 0 0 8px; }
+.revenue-page .rvd-data-card tr.net-income-row td:last-child { border-radius: 0 8px 8px 0; }
+
+.revenue-page .rvd-data-card .revenue-input {
+  min-width: 92px;
+  height: 34px;
+  border: 1px solid var(--rvd-border);
+  border-radius: 8px;
+  font-size: var(--rvd-fs-body);
+}
+
+.revenue-page .rvd-data-card .revenue-input:focus {
+  border-color: var(--rvd-gold);
+  box-shadow: 0 0 0 3px #c9a22720;
+}
+
+.revenue-page .rvd-data-card .revenue-input:disabled {
+  border-color: transparent;
+  background: transparent;
 }
 
 /* ---------- RESPONSIVE ---------- */

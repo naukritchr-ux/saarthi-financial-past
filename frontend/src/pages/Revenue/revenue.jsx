@@ -1114,8 +1114,10 @@ function Revenue() {
           </div>
           <div className="rvd-banner-actions">
             <button type="button" className="rvd-btn rvd-btn-ghost" onClick={openAddEntry} disabled={isLoading || isSaving}>+ Add entry</button>
-            <button type="button" className="rvd-btn rvd-btn-ghost" onClick={handleEdit} disabled={isLoading || isSaving}>Edit</button>
-            <button type="button" className="rvd-btn rvd-btn-gold" onClick={handleSave} disabled={isLoading || isSaving}>{isSaving ? "Saving..." : "Save"}</button>
+            {activeTab === "data" && <>
+              <button type="button" className="rvd-btn rvd-btn-ghost" onClick={handleEdit} disabled={isLoading || isSaving}>Edit</button>
+              <button type="button" className="rvd-btn rvd-btn-gold" onClick={handleSave} disabled={isLoading || isSaving}>{isSaving ? "Saving..." : "Save"}</button>
+            </>}
           </div>
         </div>
         <div className="rvd-banner-meta">
@@ -1133,7 +1135,7 @@ function Revenue() {
             <button type="button" className="revenue-modal-close" onClick={() => setShowAddYear(false)} aria-label="Close">×</button>
             <span className="revenue-modal-eyebrow">ADD ENTRY</span>
             <h2>Add a financial year</h2>
-            <p>Enter one year's figures. They will be added to the Overview, Financial Data and Forecast screens.</p>
+            <p>Enter one year's figures. They will be added to the Dashboard, Revenue data and Forecast screens.</p>
             <label htmlFor="new-financial-year">FINANCIAL YEAR</label>
             <input id="new-financial-year" className="revenue-input" value={newYear} onChange={(event) => setNewYear(event.target.value)} placeholder="FY 2026-2027" pattern="FY\s*[0-9]{4}-[0-9]{4}" required />
             <p className="revenue-next-year-hint">Enter the next financial year after {financialYears[financialYears.length - 1] || "the latest available year"}. The year and its figures will be added to every Revenue view.</p>
@@ -1157,7 +1159,7 @@ function Revenue() {
         <aside className="rvd-rail" aria-label="Revenue sections">
           {[
             { key: "overview", label: "Dashboard", icon: <MdGridView /> },
-            { key: "data", label: "Financial data", icon: <MdTableRows /> },
+            { key: "data", label: "Revenue data", icon: <MdTableRows /> },
             { key: "forecast", label: "Forecast", icon: <MdNorthEast /> },
           ].map((item) => (
             <button type="button" key={item.key} className={`rvd-rail-item ${activeTab === item.key ? "active" : ""}`} onClick={() => setActiveTab(item.key)}>
@@ -1381,9 +1383,9 @@ function Revenue() {
       )}
 
       {activeTab === "forecast" && (
-        <section className="revenue-forecast-screen">
-          <div className="revenue-forecast-notice"><strong>Forecast estimates only.</strong> The model uses the historical growth of each revenue line and historical cost-to-revenue ratios. Forecast values are not saved as actual financial records. No AI or ML is used.</div>
-          <div className="revenue-scenario-controls"><span>Scenario</span>{["low", "base", "high"].map((scenario) => <button type="button" key={scenario} className={forecastScenario === scenario ? "active" : ""} onClick={() => setForecastScenario(scenario)}>{scenario[0].toUpperCase() + scenario.slice(1)}</button>)}</div>
+        <section className="rvd-screen">
+          <div className="rvd-notice"><strong>Forecast estimates only.</strong> The model uses the historical growth of each revenue line and historical cost-to-revenue ratios. Forecast values are not saved as actual financial records. No AI or ML is used.</div>
+          <div className="rvd-pills"><span className="rvd-pills-label">SCENARIO</span>{["low", "base", "high"].map((scenario) => <button type="button" key={scenario} className={forecastScenario === scenario ? "active" : ""} onClick={() => setForecastScenario(scenario)}>{scenario[0].toUpperCase() + scenario.slice(1)}</button>)}</div>
           {(() => {
             const latestYear = financialYears[financialYears.length - 1];
             const latestStart = Number(String(latestYear || "").match(/\d{4}/)?.[0] || new Date().getFullYear());
@@ -1481,16 +1483,37 @@ function Revenue() {
               ) : (
                 <g key={`d-${props.index}`} />
               );
+            const forecastCards = projections.flatMap((item, i) => {
+              const prevRevenue = i === 0 ? latestRevenue : projections[0].projectedRevenue;
+              const prevNet = i === 0 ? latestNet : projections[0].projectedNet;
+              const revChange = prevRevenue > 0 ? ((item.projectedRevenue - prevRevenue) / prevRevenue) * 100 : null;
+              const netChange = prevNet > 0 ? ((item.projectedNet - prevNet) / prevNet) * 100 : null;
+              const label = i === 0 ? "latest actual" : projections[0].year;
+              const arrow = (v) => (v >= 0 ? "▲" : "▼");
+              return [
+                { key: item.year + "-rev", label: "ESTIMATED REVENUE", icon: "₹", year: item.year, value: ovFmt(item.projectedRevenue), sub: revChange === null ? "—" : `${arrow(revChange)} ${Math.abs(revChange).toFixed(1)}% vs ${label}`, tone: revChange === null ? "" : revChange >= 0 ? "up" : "down" },
+                { key: item.year + "-net", label: "ESTIMATED NET INCOME", icon: "↑", year: item.year, value: ovFmt(item.projectedNet), sub: netChange === null ? "—" : `${arrow(netChange)} ${Math.abs(netChange).toFixed(1)}% vs ${label}`, dark: true },
+              ];
+            });
             return <>
-              <div className="revenue-forecast-grid">{projections.map((item) => <article className="revenue-dashboard-card" key={item.year}><span className="revenue-modal-eyebrow">ESTIMATE · {forecastScenario.toUpperCase()} CASE</span><h2>{item.year}</h2><div className="revenue-forecast-metric"><small>Estimated revenue</small><strong>₹{formatCompact(item.projectedRevenue)}</strong></div><div className="revenue-forecast-metric"><small>Estimated net income</small><strong>₹{formatCompact(item.projectedNet)}</strong></div><p>Calculated from each business line's historical CAGR and the latest actual cost and interest ratios.</p></article>)}</div>
-              <div className="revenue-forecast-lower-grid">
-                <article className="revenue-dashboard-card revenue-chart-card revenue-outlook-card">
-                  <span className="revenue-outlook-eyebrow">OUTLOOK</span>
+              <div className="rvd-kpi-grid">
+                {forecastCards.map((k) => (
+                  <article className={`rvd-kpi ${k.dark ? "dark" : ""}`} key={k.key}>
+                    <div className="rvd-kpi-head"><span>{k.label}</span><i className="rvd-kpi-icon">{k.icon}</i></div>
+                    <strong>{k.value}</strong>
+                    <small className={k.tone || ""}>{k.year} · {k.sub}</small>
+                  </article>
+                ))}
+              </div>
+
+              <div className="rvd-row rvd-row-trend">
+                <article className="rvd-card">
+                  <span className="rvd-eyebrow">OUTLOOK · {forecastScenario.toUpperCase()} CASE</span>
                   <h2>{actualYearsWord} years actual, two years forecast</h2>
-                  <p className="subheading">Solid line is entered data; dashed line is the base case.</p>
-                  <div className="revenue-chart-frame revenue-outlook-frame">
+                  <p className="rvd-sub">Solid line is entered data; dashed line is the base case.</p>
+                  <div className="rvd-chart rvd-chart-outlook">
                     <ResponsiveContainer width="100%" height="100%">
-                      <ComposedChart data={outlookData} margin={{ top: 6, right: 12, left: 0, bottom: 4 }}>
+                      <ComposedChart data={outlookData} margin={{ top: 22, right: 12, left: 0, bottom: 4 }}>
                         <CartesianGrid stroke="#eee9dc" vertical={false} />
                         {financialYears.length > 0 && (
                           <ReferenceArea
@@ -1514,31 +1537,69 @@ function Revenue() {
                       </ComposedChart>
                     </ResponsiveContainer>
                   </div>
-                  <div className="revenue-outlook-legend">
-                    <span><i style={{ background: "#102a43" }} />Revenue</span>
-                    <span><i style={{ background: "#c9a227" }} />Net Income</span>
-                    <em>Dashed line = base case · shaded = low to high</em>
+                  <div className="rvd-legend">
+                    <span><i style={{ background: "#12263f" }} />Revenue</span>
+                    <span><i style={{ background: "#c9a227" }} />Net income</span>
+                    <span className="rvd-legend-note">Dashed line = base case · shaded = low to high</span>
                   </div>
                 </article>
-                <article className="revenue-dashboard-card"><h2>Forecast assumptions</h2><p className="subheading">Derived from the actual figures entered in the Revenue module.</p><div className="revenue-assumption-table"><div><b>Editable assumption</b><b>Annual rate</b></div>{lines.map((row, index) => <label className="revenue-assumption-input-row" key={row}><span>{row.replace(" Revenue", "")} growth (historical CAGR default)</span><input type="number" min="-50" max="50" step="0.5" value={forecastGrowthOverrides[row] ?? (baseGrowth[index] * 100).toFixed(1)} onChange={(event) => setForecastGrowthOverrides((previous) => ({...previous, [row]: event.target.value}))} /></label>)}<label className="revenue-assumption-input-row"><span>Expenditure + salary / revenue</span><input type="number" min="0" max="200" step="0.5" value={forecastCostRatioOverride === "" ? (historicalCostRatio * 100).toFixed(1) : forecastCostRatioOverride} onChange={(event) => setForecastCostRatioOverride(event.target.value)} /></label><div><span>Scenario adjustment</span><strong>{scenarioAdjustment >= 0 ? "+" : ""}{(scenarioAdjustment * 100).toFixed(0)} percentage points</strong></div><div><span>Interest / revenue</span><strong>{(interestRatio * 100).toFixed(1)}%</strong></div><div><span>Latest actual net income</span><strong>₹{formatCompact(latestNet)}</strong></div><div><span>Forecast horizon</span><strong>2 years</strong></div><p>Defaults come from historical CAGR and latest actual cost ratios. Change an assumption to test a different scenario.</p></div></article>
+
+                <article className="rvd-card">
+                  <span className="rvd-eyebrow">ASSUMPTIONS</span>
+                  <h2>Forecast assumptions</h2>
+                  <p className="rvd-sub">Derived from the actual figures entered in the Revenue module.</p>
+                  <div className="rvd-assump">
+                    <div className="rvd-assump-head"><b>Editable assumption</b><b>Annual rate (%)</b></div>
+                    {lines.map((row, index) => (
+                      <label className="rvd-assump-row" key={row}>
+                        <span>{row.replace(" Revenue", "")} growth</span>
+                        <input type="number" min="-50" max="50" step="0.5" value={forecastGrowthOverrides[row] ?? (baseGrowth[index] * 100).toFixed(1)} onChange={(event) => setForecastGrowthOverrides((previous) => ({ ...previous, [row]: event.target.value }))} />
+                      </label>
+                    ))}
+                    <label className="rvd-assump-row">
+                      <span>Expenditure + salary / revenue</span>
+                      <input type="number" min="0" max="200" step="0.5" value={forecastCostRatioOverride === "" ? (historicalCostRatio * 100).toFixed(1) : forecastCostRatioOverride} onChange={(event) => setForecastCostRatioOverride(event.target.value)} />
+                    </label>
+                    <div className="rvd-assump-row static"><span>Scenario adjustment</span><strong>{scenarioAdjustment >= 0 ? "+" : ""}{(scenarioAdjustment * 100).toFixed(0)} pts</strong></div>
+                    <div className="rvd-assump-row static"><span>Interest / revenue</span><strong>{(interestRatio * 100).toFixed(1)}%</strong></div>
+                    <div className="rvd-assump-row static"><span>Latest actual net income</span><strong>{ovFmt(latestNet)}</strong></div>
+                    <div className="rvd-assump-row static"><span>Forecast horizon</span><strong>2 years</strong></div>
+                  </div>
+                  <p className="rvd-note">Defaults come from historical CAGR and latest actual cost ratios. Change an assumption to test a different scenario.</p>
+                </article>
               </div>
-              <article className="revenue-dashboard-card revenue-forecast-table-card"><h2>Forecast by business line</h2><div className="revenue-table-wrapper"><table className="revenue-table"><thead><tr><th>Business line</th>{projections.map((item) => <th key={item.year}>{item.year}</th>)}</tr></thead><tbody>{lines.map((row, index) => <tr key={row}><td>{row}</td>{projections.map((item) => <td key={item.year}>₹{formatCompact(item.projectedLines[index])}</td>)}</tr>)}<tr className="total-row"><td>Total projected revenue</td>{projections.map((item) => <td key={item.year}>₹{formatCompact(item.projectedRevenue)}</td>)}</tr></tbody></table></div></article>
+
+              <article className="rvd-card">
+                <span className="rvd-eyebrow">BY BUSINESS LINE</span>
+                <h2>Forecast by business line</h2>
+                <p className="rvd-sub">Estimated revenue for each line, built from its own historical growth.</p>
+                <div className="rvd-table-wrap">
+                  <table className="rvd-table rvd-forecast-table">
+                    <thead><tr><th>Business line</th>{projections.map((item) => <th className="r" key={item.year}>{item.year}</th>)}</tr></thead>
+                    <tbody>{lines.map((row, index) => <tr key={row}><td className="strong">{row.replace(" Revenue", "")}</td>{projections.map((item) => <td className="r" key={item.year}>{ovFull(item.projectedLines[index])}</td>)}</tr>)}</tbody>
+                    <tfoot><tr><td>Total projected revenue</td>{projections.map((item) => <td className="r" key={item.year}>{ovFull(item.projectedRevenue)}</td>)}</tr></tfoot>
+                  </table>
+                </div>
+              </article>
+              <p className="rvd-footnote">Forecast values are estimates and are not saved as actual financial records. No AI or ML is used.</p>
             </>;
           })()}
         </section>
       )}
 
       {activeTab === "data" && <>
-      <div className="revenue-data-toolbar">
-        <div><strong>Financial years</strong><small>Choose one year or view all years together.</small></div>
-        <select aria-label="Financial year filter" value={dataYearFilter} onChange={(event) => setDataYearFilter(event.target.value)}>
-          <option value="all">All years</option>
-          {displayYears.map((year) => <option key={year} value={year}>{year}</option>)}
-        </select>
+      <div className="rvd-screen rvd-data-screen">
+      <div className="rvd-pills" aria-label="Choose financial year">
+        <span className="rvd-pills-label">VIEW</span>
+        <button type="button" className={dataYearFilter === "all" ? "active" : ""} onClick={() => setDataYearFilter("all")}>All years</button>
+        {financialYears.map((year) => (
+          <button type="button" key={year} className={dataYearFilter === year ? "active" : ""} onClick={() => setDataYearFilter(year)}>{year}</button>
+        ))}
       </div>
       {/* REVENUE */}
-      <div className="revenue-section">
-        <div className="revenue-section-header">
+      <div className="rvd-card rvd-data-card ">
+        <div className="rvd-data-head">
+          <span className="rvd-eyebrow">ENTRY</span>
           <h2>Revenue</h2>
         </div>
 
@@ -1567,8 +1628,9 @@ function Revenue() {
       </div>
 
       {/* EXPENDITURE */}
-      <div className="revenue-section">
-        <div className="revenue-section-header">
+      <div className="rvd-card rvd-data-card ">
+        <div className="rvd-data-head">
+          <span className="rvd-eyebrow">ENTRY</span>
           <h2>Expenditure</h2>
         </div>
 
@@ -1597,8 +1659,9 @@ function Revenue() {
       </div>
 
       {/* SALARY */}
-      <div className="revenue-section">
-        <div className="revenue-section-header">
+      <div className="rvd-card rvd-data-card ">
+        <div className="rvd-data-head">
+          <span className="rvd-eyebrow">ENTRY</span>
           <h2>Salary</h2>
         </div>
 
@@ -1627,8 +1690,9 @@ function Revenue() {
       </div>
 
       {/* INTEREST RECEIVED */}
-      <div className="revenue-section">
-        <div className="revenue-section-header">
+      <div className="rvd-card rvd-data-card ">
+        <div className="rvd-data-head">
+          <span className="rvd-eyebrow">ENTRY</span>
           <h2>Interest Received</h2>
         </div>
 
@@ -1657,8 +1721,9 @@ function Revenue() {
       </div>
 
       {/* FINAL REVENUE */}
-      <div className="revenue-section">
-        <div className="revenue-section-header">
+      <div className="rvd-card rvd-data-card ">
+        <div className="rvd-data-head">
+          <span className="rvd-eyebrow">CALCULATED</span>
           <h2>Final Revenue</h2>
         </div>
 
@@ -1701,8 +1766,9 @@ function Revenue() {
       </div>
 
       {/* OVERALL REVENUE */}
-      <div className="revenue-section overall-revenue-section">
-        <div className="revenue-section-header">
+      <div className="rvd-card rvd-data-card overall-revenue-section">
+        <div className="rvd-data-head">
+          <span className="rvd-eyebrow">CALCULATED</span>
           <h2>Overall Revenue</h2>
         </div>
 
@@ -1727,8 +1793,9 @@ function Revenue() {
       </div>
 
       {/* NET INCOME BREAKDOWN */}
-      <div className="revenue-section net-income-breakdown-section">
-        <div className="revenue-section-header">
+      <div className="rvd-card rvd-data-card net-income-breakdown-section">
+        <div className="rvd-data-head">
+          <span className="rvd-eyebrow">BREAKDOWN</span>
           <h2>Net Income Breakdown</h2>
         </div>
 
@@ -1788,6 +1855,7 @@ function Revenue() {
         </div>
       </div>
 
+      </div>
       </>}
 
         </div>
