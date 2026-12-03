@@ -89,6 +89,43 @@ function AmountInput({ value, onChange, disabled }) {
   );
 }
 
+function EntryRow({ label, value, onChange }) {
+  return (
+    <label className="rvd-ef-row">
+      <span>{label}</span>
+      <div className="rvd-ef-input">
+        <i>₹</i>
+        <AmountInput value={value} onChange={onChange} />
+      </div>
+    </label>
+  );
+}
+
+function EntryGroup({ title, tag, total, totalLabel, dark, children }) {
+  return (
+    <section className="rvd-ef-group">
+      <header>
+        <h3>{title}</h3>
+        {tag && <em>{tag}</em>}
+      </header>
+      <div>{children}</div>
+      <footer className={`rvd-ef-total ${dark ? "dark" : ""}`}>
+        <span>{totalLabel}</span>
+        <b>{total}</b>
+      </footer>
+    </section>
+  );
+}
+
+function CalcRow({ label, value }) {
+  return (
+    <div className="rvd-ef-row calc">
+      <span>{label}</span>
+      <b className={value < 0 ? "neg" : ""}>{value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</b>
+    </div>
+  );
+}
+
 /* =========================================================
    HELPERS
 ========================================================= */
@@ -909,9 +946,7 @@ function Revenue() {
   }
 
   function openAddEntry() {
-    const latest = financialYears[financialYears.length - 1];
-    const start = Number(String(latest || "").match(/\d{4}/)?.[0] || new Date().getFullYear());
-    setNewYear(`FY ${start + 1}-${start + 2}`);
+    setNewYear("");
     setShowAddYear(true);
   }
 
@@ -1129,31 +1164,84 @@ function Revenue() {
         </div>
       </header>
 
-      {showAddYear && (
+      {showAddYear && (() => {
+        /* Same formulas as the Revenue data tables */
+        const n = getNumber;
+        const sumRows = (rows, values) => rows.reduce((total, row) => total + n(values?.[row]), 0);
+        const e = newEntryData;
+        const totRevenue = sumRows(revenueRows, e.revenue);
+        const totExpenditure = sumRows(expenditureRows, e.expenditure);
+        const totSalary = sumRows(salaryRows, e.salary);
+        const totInterest = n(e.interestReceived);
+        const finalRecruitment = n(e.revenue["Recruitment Revenue"]) - n(e.expenditure["Recruitment Expenditure"]) - n(e.salary["Recruitment Salary"]);
+        const finalFranchisee = n(e.revenue["Franchisee Revenue"]) - n(e.expenditure["Franchisee Expenditure"]) - n(e.salary["Franchisee Salary"]);
+        const finalJobPortal = n(e.revenue["Job portal Revenue"]) - n(e.expenditure["Job portal Expenditure"]);
+        const totalFinalRevenue = finalRecruitment + finalFranchisee + finalJobPortal + totInterest
+          - n(e.expenditure["Other Expenditure"]) - n(e.expenditure["Depreciation"]) - n(e.expenditure["Income Tax"])
+          - n(e.salary["Director Salary"]) - n(e.salary["Key Executive Salary"]);
+        const breakdownNet = n(e.tds) + sumRows(breakdownRows, e.netIncomeBreakdown);
+        const fmt = formatNumber;
+        const lastYear = financialYears[financialYears.length - 1] || "the latest available year";
+        const lastStart = Number(String(financialYears[financialYears.length - 1] || "").match(/\d{4}/)?.[0] || new Date().getFullYear());
+        const yearPlaceholder = `FY ${lastStart + 1}-${lastStart + 2}`;
+        return (
         <div className="revenue-drawer-overlay" onClick={() => !isAddingYear && setShowAddYear(false)}>
-          <form className="revenue-add-year-drawer" onSubmit={handleAddFinancialYear} onClick={(event) => event.stopPropagation()}>
-            <button type="button" className="revenue-modal-close" onClick={() => setShowAddYear(false)} aria-label="Close">×</button>
-            <span className="revenue-modal-eyebrow">ADD ENTRY</span>
-            <h2>Add a financial year</h2>
-            <p>Enter one year's figures. They will be added to the Dashboard, Revenue data and Forecast screens.</p>
-            <label htmlFor="new-financial-year">FINANCIAL YEAR</label>
-            <input id="new-financial-year" className="revenue-input" value={newYear} onChange={(event) => setNewYear(event.target.value)} placeholder="FY 2026-2027" pattern="FY\s*[0-9]{4}-[0-9]{4}" required />
-            <p className="revenue-next-year-hint">Enter the next financial year after {financialYears[financialYears.length - 1] || "the latest available year"}. The year and its figures will be added to every Revenue view.</p>
-            <div className="revenue-entry-form-grid">
-              <section><h3>Revenue</h3>{revenueRows.map((row) => <label className="revenue-entry-field" key={row}>{row}<AmountInput value={newEntryData.revenue[row]} onChange={(value) => updateNewEntry("revenue", row, value)} /></label>)}</section>
-              <section><h3>Expenditure</h3>{expenditureRows.map((row) => <label className="revenue-entry-field" key={row}>{row}<AmountInput value={newEntryData.expenditure[row]} onChange={(value) => updateNewEntry("expenditure", row, value)} /></label>)}</section>
-              <section><h3>Salary</h3>{salaryRows.map((row) => <label className="revenue-entry-field" key={row}>{row}<AmountInput value={newEntryData.salary[row]} onChange={(value) => updateNewEntry("salary", row, value)} /></label>)}</section>
-              <section><h3>Other income</h3><label className="revenue-entry-field">Interest Received <AmountInput value={newEntryData.interestReceived} onChange={(value) => updateNewEntry("interestReceived", "", value)} /></label></section>
-              <section><h3>Net Income Breakdown · Optional</h3><label className="revenue-entry-field">TDS <AmountInput value={newEntryData.tds} onChange={(value) => updateNewEntry("tds", "", value)} /></label>{breakdownRows.map((row) => <label className="revenue-entry-field" key={row}>{row}<AmountInput value={newEntryData.netIncomeBreakdown[row]} onChange={(value) => updateNewEntry("netIncomeBreakdown", row, value)} /></label>)}</section>
+          <form className="rvd-ef" onSubmit={handleAddFinancialYear} onClick={(event) => event.stopPropagation()}>
+            <header className="rvd-ef-head">
+              <div>
+                <span className="rvd-ef-eyebrow">NEW ENTRY</span>
+                <h2>Add financial year</h2>
+              </div>
+              <div className="rvd-ef-year">
+                <label htmlFor="new-financial-year">Financial year</label>
+                <input id="new-financial-year" value={newYear} onChange={(event) => setNewYear(event.target.value)} placeholder={yearPlaceholder} pattern="FY\s*[0-9]{4}-[0-9]{4}" required />
+                <small>Follows {lastYear}</small>
+              </div>
+              <button type="button" className="rvd-ef-close" onClick={() => setShowAddYear(false)} aria-label="Close">×</button>
+            </header>
+
+            <div className="rvd-ef-main">
+              <div className="rvd-ef-left">
+                <EntryGroup title="Revenue" tag="Required" totalLabel="Total Revenue" total={fmt(totRevenue)}>
+                  {revenueRows.map((row) => <EntryRow key={row} label={row} value={e.revenue[row]} onChange={(value) => updateNewEntry("revenue", row, value)} />)}
+                </EntryGroup>
+                <EntryGroup title="Expenditure" tag="Required" totalLabel="Total Expenditure" total={fmt(totExpenditure)}>
+                  {expenditureRows.map((row) => <EntryRow key={row} label={row} value={e.expenditure[row]} onChange={(value) => updateNewEntry("expenditure", row, value)} />)}
+                </EntryGroup>
+                <EntryGroup title="Salary" tag="Required" totalLabel="Total Salary" total={fmt(totSalary)}>
+                  {salaryRows.map((row) => <EntryRow key={row} label={row} value={e.salary[row]} onChange={(value) => updateNewEntry("salary", row, value)} />)}
+                </EntryGroup>
+                <EntryGroup title="Interest Received" tag="Optional" totalLabel="Total Interest Received" total={fmt(totInterest)}>
+                  <EntryRow label="Interest Received" value={e.interestReceived} onChange={(value) => updateNewEntry("interestReceived", "", value)} />
+                </EntryGroup>
+                <EntryGroup title="Final Revenue" tag="Calculated" totalLabel="Total Final Revenue" total={fmt(totalFinalRevenue)}>
+                  <CalcRow label="Recruitment" value={finalRecruitment} />
+                  <CalcRow label="Franchisee" value={finalFranchisee} />
+                  <CalcRow label="Job portal" value={finalJobPortal} />
+                  <CalcRow label="Interest Received" value={totInterest} />
+                </EntryGroup>
+                <EntryGroup title="Overall Revenue" tag="Calculated" totalLabel="Net Income" total={fmt(totalFinalRevenue)} dark>
+                  <CalcRow label="Overall Revenue" value={totalFinalRevenue} />
+                </EntryGroup>
+                <EntryGroup title="Net Income Breakdown" tag="Optional" totalLabel="Net Amount" total={fmt(breakdownNet)}>
+                  <EntryRow label="TDS" value={e.tds} onChange={(value) => updateNewEntry("tds", "", value)} />
+                  {breakdownRows.map((row) => <EntryRow key={row} label={row} value={e.netIncomeBreakdown[row]} onChange={(value) => updateNewEntry("netIncomeBreakdown", row, value)} />)}
+                </EntryGroup>
+              </div>
+
             </div>
-            <div className="revenue-drawer-note"><strong>Entry hint</strong><span>Enter amounts in rupees. Fill all required revenue, expenditure and salary fields before saving. Interest Received is optional. Existing financial years will not be changed.</span></div>
-            <div className="revenue-modal-actions">
-              <button type="button" className="revenue-edit-button" onClick={() => setShowAddYear(false)} disabled={isAddingYear}>Cancel</button>
-              <button type="submit" className="revenue-save-button" disabled={isAddingYear}>{isAddingYear ? "Adding..." : "Save year"}</button>
-            </div>
+
+            <footer className="rvd-ef-footer">
+              <small>Amounts in rupees · Existing financial years are not changed.</small>
+              <div>
+                <button type="button" className="rvd-entry-btn ghost" onClick={() => setShowAddYear(false)} disabled={isAddingYear}>Cancel</button>
+                <button type="submit" className="rvd-entry-btn gold" disabled={isAddingYear}>{isAddingYear ? "Adding..." : "Save year"}</button>
+              </div>
+            </footer>
           </form>
         </div>
-      )}
+        );
+      })()}
 
       <div className="rvd-shell">
         <aside className="rvd-rail" aria-label="Revenue sections">
