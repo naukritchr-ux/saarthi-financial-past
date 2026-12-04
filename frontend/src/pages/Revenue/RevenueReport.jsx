@@ -123,22 +123,41 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {} })
 
   const range = financialYearRange(year);
 
+  // Opens the browser's print window with only the report sheet visible.
+  // Choose "Save as PDF" there. The file name defaults to the page title.
+  function handleDownload() {
+    const previousTitle = document.title;
+    document.title = `Annual Financial Report ${year}`;
+
+    const restoreTitle = () => {
+      document.title = previousTitle;
+      window.removeEventListener("afterprint", restoreTitle);
+    };
+
+    window.addEventListener("afterprint", restoreTitle);
+    window.print();
+  }
+
   return (
     <section className="rvr-wrap" aria-label="Annual financial report">
-      {/* ---------- toolbar (not printed) ---------- */}
-      <div className="rvr-toolbar">
-        <div>
+      {/* ---------- filter + download (the form itself is not shown) ---------- */}
+      <div className="rvr-download">
+        <div className="rvr-download-text">
           <strong>Annual Financial Report</strong>
           <small>
-            Choose a financial year, then print or save the report as a PDF.
+            Choose a financial year and download the report. In the print
+            window that opens, choose "Save as PDF".
           </small>
         </div>
 
-        <div className="rvr-toolbar-actions">
+        <div className="rvr-download-actions">
+          <label htmlFor="report-financial-year">Financial year</label>
           <select
+            id="report-financial-year"
             aria-label="Report financial year"
             value={year || ""}
             onChange={(event) => onYearChange && onYearChange(event.target.value)}
+            disabled={!financialYears.length}
           >
             {financialYears.map((item) => (
               <option key={item} value={item}>
@@ -150,17 +169,21 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {} })
           <button
             type="button"
             className="rvr-print"
-            onClick={() => window.print()}
+            onClick={handleDownload}
             disabled={!year}
           >
-            Print / Save as PDF
+            Download PDF
           </button>
         </div>
+
+        {!financialYears.length && (
+          <p className="rvr-empty">No financial year available yet.</p>
+        )}
       </div>
 
-      {!year ? (
-        <p className="rvr-empty">No financial year available yet.</p>
-      ) : (
+      {/* Hidden off-screen; only shown by the print stylesheet. */}
+      <div className="rvr-offscreen" aria-hidden="true">
+      {year && (
         <article className="rvr-sheet">
           <div className="rvr-inner">
             {/* ---------- title block ---------- */}
@@ -380,6 +403,7 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {} })
           <span>All amounts in ₹ · Page 1 of 1</span>
         </footer>
       )}
+      </div>
     </section>
   );
 }
