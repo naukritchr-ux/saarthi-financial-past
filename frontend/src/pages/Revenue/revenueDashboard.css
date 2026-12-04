@@ -121,38 +121,33 @@
   font-weight: 700;
 }
 
-/* ---------- SHELL (navigation bar + content) ---------- */
+/* ---------- SHELL (rail + content) ---------- */
 
 .rvd-shell {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: 178px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
 }
 
 .rvd-main {
   min-width: 0;
 }
 
-/* Section navigation bar. It sits above the content, so it comes
-   before the year pills on every section. */
-.rvd-nav {
+.rvd-rail {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+  position: sticky;
+  top: 12px;
 }
 
-.rvd-nav-items {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.rvd-nav-item {
+.rvd-rail-item {
   display: flex;
   align-items: center;
   gap: 11px;
   width: 100%;
-  padding: 11px 14px;
+  padding: 11px 12px;
   border: 1px solid var(--rvd-border);
   border-radius: 12px;
   background: var(--rvd-paper);
@@ -165,17 +160,12 @@
   transition: 0.18s ease;
 }
 
-.rvd-nav-item:hover {
+.rvd-rail-item:hover {
   border-color: var(--rvd-gold);
   background: #fbf5e3;
 }
 
-.rvd-nav-item:focus-visible {
-  outline: 2px solid var(--rvd-gold);
-  outline-offset: 2px;
-}
-
-.rvd-nav-icon {
+.rvd-rail-icon {
   display: grid;
   place-items: center;
   width: 28px;
@@ -187,19 +177,19 @@
   font-size: 16px;
 }
 
-.rvd-nav-item.active {
+.rvd-rail-item.active {
   background: var(--rvd-navy);
   border-color: var(--rvd-navy);
   color: #fff;
 }
 
-.rvd-nav-item.active .rvd-nav-icon {
+.rvd-rail-item.active .rvd-rail-icon {
   background: var(--rvd-gold);
   color: var(--rvd-navy);
 }
 
-.rvd-nav-hint {
-  margin: 0 2px;
+.rvd-rail-hint {
+  margin: 6px 4px 0;
   font-size: 11.5px;
   line-height: 1.5;
   color: var(--rvd-muted);
@@ -809,12 +799,14 @@
 }
 
 @media (max-width: 900px) {
-  .rvd-nav-items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@media (max-width: 480px) {
-  .rvd-nav-items { grid-template-columns: minmax(0, 1fr); }
-  .rvd-nav-hint { display: none; }
+  .rvd-shell { grid-template-columns: minmax(0, 1fr); }
+  .rvd-rail {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .rvd-rail-item { width: auto; }
+  .rvd-rail-hint { display: none; }
 }
 
 @media (max-width: 600px) {

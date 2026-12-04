@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Area,
   Bar,
@@ -19,11 +19,10 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { MdDescription, MdFileDownload, MdGridView, MdNorthEast, MdTableRows } from "react-icons/md";
+import { MdDescription, MdGridView, MdNorthEast, MdTableRows } from "react-icons/md";
 import "./revenue.css";
 import "./revenueDashboard.css";
 import RevenueReport from "./RevenueReport";
-import AllYearRevenueReport from "./AllYearRevenueReport";
 
 /* =========================================================
    FINANCIAL YEARS
@@ -346,10 +345,6 @@ function Revenue() {
     title: "",
     message: "",
   });
-
-  // All-years Revenue Report (SF-REV-02): created off-screen, downloaded as a PDF.
-  const allYearsReportRef = useRef(null);
-  const [isDownloadingAllYears, setIsDownloadingAllYears] = useState(false);
 
   function showSavePopup({ success, title, message }) {
     setSavePopup({
@@ -1143,52 +1138,6 @@ function Revenue() {
     };
   }
 
-  // One financial year of figures, in the shape the printable reports use.
-  function reportValuesFor(year) {
-    const pick = (rows, row) => getNumber(rows?.[row]?.[year]);
-
-    return {
-      recruitmentRevenue: pick(revenue, "Recruitment Revenue"),
-      franchiseeRevenue: pick(revenue, "Franchisee Revenue"),
-      jobPortalRevenue: pick(revenue, "Job portal Revenue"),
-      recruitmentExpenditure: pick(expenditure, "Recruitment Expenditure"),
-      franchiseeExpenditure: pick(expenditure, "Franchisee Expenditure"),
-      jobPortalExpenditure: pick(expenditure, "Job portal Expenditure"),
-      otherExpenditure: pick(expenditure, "Other Expenditure"),
-      depreciation: pick(expenditure, "Depreciation"),
-      incomeTax: pick(expenditure, "Income Tax"),
-      recruitmentSalary: pick(salary, "Recruitment Salary"),
-      franchiseeSalary: pick(salary, "Franchisee Salary"),
-      directorSalary: pick(salary, "Director Salary"),
-      keyExecutiveSalary: pick(salary, "Key Executive Salary"),
-      interestReceived: pick(interestReceived, "Interest Received"),
-      tds: getNumber(tds?.[year]),
-      director: pick(netIncomeBreakdown, "Director"),
-      keyExpenses: pick(netIncomeBreakdown, "Key Expenses"),
-      leadGeneration: pick(netIncomeBreakdown, "Lead Generation"),
-    };
-  }
-
-  // "Download report" button: creates the all-years PDF (3 landscape pages).
-  async function handleDownloadAllYears() {
-    if (!allYearsReportRef.current || isDownloadingAllYears) return;
-
-    setIsDownloadingAllYears(true);
-
-    try {
-      await allYearsReportRef.current.download();
-    } catch (error) {
-      console.error("Failed to create the all-years revenue report PDF:", error);
-      showSavePopup({
-        success: false,
-        title: "Report not created",
-        message: "The all-years revenue report could not be created as a PDF. Please try again.",
-      });
-    } finally {
-      setIsDownloadingAllYears(false);
-    }
-  }
-
   const ov = buildOverview();
 
   return (
@@ -1202,16 +1151,6 @@ function Revenue() {
           </div>
           <div className="rvd-banner-actions">
             <button type="button" className="rvd-btn rvd-btn-ghost" onClick={openAddEntry} disabled={isLoading || isSaving}>+ Add entry</button>
-            <button
-              type="button"
-              className="rvd-btn rvd-btn-ghost"
-              onClick={handleDownloadAllYears}
-              disabled={isLoading || isSaving || isDownloadingAllYears || financialYears.length === 0}
-              title="Download the all-years revenue report as a PDF"
-            >
-              <MdFileDownload aria-hidden="true" style={{ verticalAlign: "-3px", marginRight: 4 }} />
-              {isDownloadingAllYears ? "Preparing PDF..." : "Download report"}
-            </button>
             {activeTab === "data" && <>
               <button type="button" className="rvd-btn rvd-btn-ghost" onClick={handleEdit} disabled={isLoading || isSaving}>Edit</button>
               <button type="button" className="rvd-btn rvd-btn-gold" onClick={handleSave} disabled={isLoading || isSaving}>{isSaving ? "Saving..." : "Save"}</button>
@@ -1744,12 +1683,33 @@ function Revenue() {
         const year = financialYears.includes(reportYear)
           ? reportYear
           : financialYears[financialYears.length - 1];
+        const pick = (rows, row) => getNumber(rows?.[row]?.[year]);
+
         return (
           <RevenueReport
             financialYears={financialYears}
             year={year}
             onYearChange={setReportYear}
-            values={reportValuesFor(year)}
+            values={{
+              recruitmentRevenue: pick(revenue, "Recruitment Revenue"),
+              franchiseeRevenue: pick(revenue, "Franchisee Revenue"),
+              jobPortalRevenue: pick(revenue, "Job portal Revenue"),
+              recruitmentExpenditure: pick(expenditure, "Recruitment Expenditure"),
+              franchiseeExpenditure: pick(expenditure, "Franchisee Expenditure"),
+              jobPortalExpenditure: pick(expenditure, "Job portal Expenditure"),
+              otherExpenditure: pick(expenditure, "Other Expenditure"),
+              depreciation: pick(expenditure, "Depreciation"),
+              incomeTax: pick(expenditure, "Income Tax"),
+              recruitmentSalary: pick(salary, "Recruitment Salary"),
+              franchiseeSalary: pick(salary, "Franchisee Salary"),
+              directorSalary: pick(salary, "Director Salary"),
+              keyExecutiveSalary: pick(salary, "Key Executive Salary"),
+              interestReceived: pick(interestReceived, "Interest Received"),
+              tds: getNumber(tds?.[year]),
+              director: pick(netIncomeBreakdown, "Director"),
+              keyExpenses: pick(netIncomeBreakdown, "Key Expenses"),
+              leadGeneration: pick(netIncomeBreakdown, "Lead Generation"),
+            }}
           />
         );
       })()}
@@ -2075,13 +2035,6 @@ function Revenue() {
           </div>
         </div>
       )}
-
-      {/* All-years report (SF-REV-02): rendered off-screen, captured by the Download report button. */}
-      <AllYearRevenueReport
-        ref={allYearsReportRef}
-        financialYears={financialYears}
-        valuesByYear={Object.fromEntries(financialYears.map((year) => [year, reportValuesFor(year)]))}
-      />
     </div>
   );
 }
