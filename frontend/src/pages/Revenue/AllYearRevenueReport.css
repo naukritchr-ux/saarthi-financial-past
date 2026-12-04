@@ -1,0 +1,272 @@
+/* =========================================================
+   REVENUE REPORT - ALL FINANCIAL YEARS (SF-REV-02)
+   3 landscape pages, captured off-screen for the PDF download.
+   All classes are prefixed rva-.
+========================================================= */
+
+/* Never shown on screen: it only exists so the PDF can be captured. */
+.rva-offscreen {
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  width: 1280px;
+  pointer-events: none;
+}
+
+/* The PDF export copies this block, so the variables and font live here. */
+.rva-document {
+  --rva-ink: #111;
+  --rva-band: #d4d4d4;
+  --rva-head: #bdbdbd;
+  --rva-head-total: #9c9c9c;
+  --rva-pale: #ececec;
+  width: 1280px;
+  background: #fff;
+  font-family: Arial, Helvetica, sans-serif;
+  color: var(--rva-ink);
+}
+
+/* One landscape A4 page: 1280 x 880 keeps the A4 ratio inside 8 mm margins. */
+.rva-page {
+  display: flex;
+  flex-direction: column;
+  width: 1280px;
+  height: 880px;
+  box-sizing: border-box;
+  padding-bottom: 2px;
+  background: #fff;
+}
+
+.rva-pagebreak {
+  break-before: page;
+  page-break-before: always;
+}
+
+.rva-sheet {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  border: 2px solid var(--rva-ink);
+  background: #fff;
+  overflow: hidden;
+}
+
+.rva-spacer {
+  flex: 1;
+  border-top: 1px solid var(--rva-ink);
+}
+
+/* ---------- title block ---------- */
+
+.rva-title {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 24px 12px;
+}
+
+.rva-title.large {
+  gap: 22px;
+  padding: 18px 24px 14px;
+  border-bottom: 1px solid var(--rva-ink);
+}
+
+.rva-logo {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border: 3px solid var(--rva-ink);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Times New Roman", Georgia, serif;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.rva-title.large .rva-logo {
+  width: 58px;
+  height: 58px;
+  font-size: 27px;
+}
+
+.rva-title p {
+  margin: 0;
+}
+
+.rva-company-caps {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.rva-sub-caps {
+  margin-top: 2px !important;
+  font-size: 13px;
+}
+
+.rva-title h1 {
+  margin: 8px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.rva-range {
+  position: absolute;
+  top: 14px;
+  right: 24px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* ---------- info boxes (page 1) ---------- */
+
+.rva-info {
+  display: grid;
+  flex: none;
+  border-bottom: 1px solid var(--rva-ink);
+}
+
+.rva-info-1 {
+  grid-template-columns: 1fr 22%;
+}
+
+.rva-info-2 {
+  grid-template-columns: 37% 37% 1fr;
+}
+
+.rva-info > div {
+  padding: 8px 14px 10px;
+  border-right: 1px solid var(--rva-ink);
+}
+
+.rva-info > div:last-child {
+  border-right: 0;
+}
+
+.rva-info small {
+  display: block;
+  font-size: 11px;
+}
+
+.rva-info strong {
+  display: block;
+  margin-top: 3px;
+  font-size: 16px;
+}
+
+.rva-info .rva-right {
+  text-align: right;
+}
+
+/* ---------- statement table ---------- */
+
+.rva-table {
+  flex: none;
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+
+.rva-compact .rva-table {
+  font-size: 11px;
+}
+
+.rva-col-label {
+  width: 25%;
+}
+
+.rva-table th,
+.rva-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--rva-ink);
+  border-right: 1px solid var(--rva-ink);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.rva-table th:last-child,
+.rva-table td:last-child {
+  border-right: 0;
+}
+
+.rva-table thead th {
+  background: var(--rva-head);
+  font-size: 13px;
+  border-top: 1px solid var(--rva-ink);
+}
+
+.rva-table thead th.rva-total-head {
+  background: var(--rva-head-total);
+}
+
+.rva-num {
+  text-align: right !important;
+  white-space: nowrap;
+}
+
+.rva-section td {
+  background: var(--rva-band);
+  font-weight: 700;
+  border-right: 0;
+}
+
+.rva-strong td {
+  font-weight: 700;
+  border-bottom-width: 2px;
+}
+
+.rva-indent td:first-child {
+  padding-left: 30px;
+}
+
+.rva-total-cell {
+  background: var(--rva-pale);
+  font-weight: 700;
+}
+
+/* ---------- bottom total bar ---------- */
+
+.rva-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-top: 1px solid var(--rva-ink);
+  background: var(--rva-band);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.rva-bar strong {
+  font-size: 18px;
+}
+
+.rva-bar-pale {
+  background: var(--rva-pale);
+}
+
+.rva-bar small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+/* ---------- page footer ---------- */
+
+.rva-footer {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  padding: 6px 2px 0;
+  border-bottom: 1px solid #999;
+  font-size: 11px;
+  color: #444;
+}
