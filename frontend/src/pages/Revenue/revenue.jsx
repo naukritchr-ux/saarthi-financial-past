@@ -19,9 +19,10 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { MdGridView, MdNorthEast, MdTableRows } from "react-icons/md";
+import { MdDescription, MdGridView, MdNorthEast, MdTableRows } from "react-icons/md";
 import "./revenue.css";
 import "./revenueDashboard.css";
+import RevenueReport from "./RevenueReport";
 
 /* =========================================================
    FINANCIAL YEARS
@@ -296,6 +297,7 @@ function Revenue() {
   const [activeTab, setActiveTab] = useState("overview");
   const [overviewYear, setOverviewYear] = useState("all");
   const [forecastScenario, setForecastScenario] = useState("base");
+  const [reportYear, setReportYear] = useState("");
   const [forecastGrowthOverrides, setForecastGrowthOverrides] = useState({});
   const [forecastCostRatioOverride, setForecastCostRatioOverride] = useState("");
   const [newYear, setNewYear] = useState("");
@@ -1249,6 +1251,7 @@ function Revenue() {
             { key: "overview", label: "Dashboard", icon: <MdGridView /> },
             { key: "data", label: "Revenue data", icon: <MdTableRows /> },
             { key: "forecast", label: "Forecast", icon: <MdNorthEast /> },
+            { key: "report", label: "Report", icon: <MdDescription /> },
           ].map((item) => (
             <button type="button" key={item.key} className={`rvd-rail-item ${activeTab === item.key ? "active" : ""}`} onClick={() => setActiveTab(item.key)}>
               <span className="rvd-rail-icon">{item.icon}</span>
@@ -1674,6 +1677,42 @@ function Revenue() {
           })()}
         </section>
       )}
+
+      {activeTab === "report" && (() => {
+        /* Annual Financial Report: one financial year, printable form SF-REV-01 */
+        const year = financialYears.includes(reportYear)
+          ? reportYear
+          : financialYears[financialYears.length - 1];
+        const pick = (rows, row) => getNumber(rows?.[row]?.[year]);
+
+        return (
+          <RevenueReport
+            financialYears={financialYears}
+            year={year}
+            onYearChange={setReportYear}
+            values={{
+              recruitmentRevenue: pick(revenue, "Recruitment Revenue"),
+              franchiseeRevenue: pick(revenue, "Franchisee Revenue"),
+              jobPortalRevenue: pick(revenue, "Job portal Revenue"),
+              recruitmentExpenditure: pick(expenditure, "Recruitment Expenditure"),
+              franchiseeExpenditure: pick(expenditure, "Franchisee Expenditure"),
+              jobPortalExpenditure: pick(expenditure, "Job portal Expenditure"),
+              otherExpenditure: pick(expenditure, "Other Expenditure"),
+              depreciation: pick(expenditure, "Depreciation"),
+              incomeTax: pick(expenditure, "Income Tax"),
+              recruitmentSalary: pick(salary, "Recruitment Salary"),
+              franchiseeSalary: pick(salary, "Franchisee Salary"),
+              directorSalary: pick(salary, "Director Salary"),
+              keyExecutiveSalary: pick(salary, "Key Executive Salary"),
+              interestReceived: pick(interestReceived, "Interest Received"),
+              tds: getNumber(tds?.[year]),
+              director: pick(netIncomeBreakdown, "Director"),
+              keyExpenses: pick(netIncomeBreakdown, "Key Expenses"),
+              leadGeneration: pick(netIncomeBreakdown, "Lead Generation"),
+            }}
+          />
+        );
+      })()}
 
       {activeTab === "data" && <>
       <div className="rvd-screen rvd-data-screen">
