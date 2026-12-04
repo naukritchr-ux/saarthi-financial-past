@@ -23,6 +23,7 @@ import { MdDescription, MdGridView, MdNorthEast, MdTableRows } from "react-icons
 import "./revenue.css";
 import "./revenueDashboard.css";
 import RevenueReport from "./RevenueReport";
+import AllYearsRevenueReport from "./AllYearsRevenueReport";
 
 /* =========================================================
    FINANCIAL YEARS
@@ -1683,34 +1684,46 @@ function Revenue() {
         const year = financialYears.includes(reportYear)
           ? reportYear
           : financialYears[financialYears.length - 1];
-        const pick = (rows, row) => getNumber(rows?.[row]?.[year]);
+        // Every figure of one financial year, in the shape both reports expect.
+        const valuesFor = (y) => {
+          const pick = (rows, row) => getNumber(rows?.[row]?.[y]);
+          return {
+            recruitmentRevenue: pick(revenue, "Recruitment Revenue"),
+            franchiseeRevenue: pick(revenue, "Franchisee Revenue"),
+            jobPortalRevenue: pick(revenue, "Job portal Revenue"),
+            recruitmentExpenditure: pick(expenditure, "Recruitment Expenditure"),
+            franchiseeExpenditure: pick(expenditure, "Franchisee Expenditure"),
+            jobPortalExpenditure: pick(expenditure, "Job portal Expenditure"),
+            otherExpenditure: pick(expenditure, "Other Expenditure"),
+            depreciation: pick(expenditure, "Depreciation"),
+            incomeTax: pick(expenditure, "Income Tax"),
+            recruitmentSalary: pick(salary, "Recruitment Salary"),
+            franchiseeSalary: pick(salary, "Franchisee Salary"),
+            directorSalary: pick(salary, "Director Salary"),
+            keyExecutiveSalary: pick(salary, "Key Executive Salary"),
+            interestReceived: pick(interestReceived, "Interest Received"),
+            tds: getNumber(tds?.[y]),
+            director: pick(netIncomeBreakdown, "Director"),
+            keyExpenses: pick(netIncomeBreakdown, "Key Expenses"),
+            leadGeneration: pick(netIncomeBreakdown, "Lead Generation"),
+          };
+        };
 
         return (
-          <RevenueReport
-            financialYears={financialYears}
-            year={year}
-            onYearChange={setReportYear}
-            values={{
-              recruitmentRevenue: pick(revenue, "Recruitment Revenue"),
-              franchiseeRevenue: pick(revenue, "Franchisee Revenue"),
-              jobPortalRevenue: pick(revenue, "Job portal Revenue"),
-              recruitmentExpenditure: pick(expenditure, "Recruitment Expenditure"),
-              franchiseeExpenditure: pick(expenditure, "Franchisee Expenditure"),
-              jobPortalExpenditure: pick(expenditure, "Job portal Expenditure"),
-              otherExpenditure: pick(expenditure, "Other Expenditure"),
-              depreciation: pick(expenditure, "Depreciation"),
-              incomeTax: pick(expenditure, "Income Tax"),
-              recruitmentSalary: pick(salary, "Recruitment Salary"),
-              franchiseeSalary: pick(salary, "Franchisee Salary"),
-              directorSalary: pick(salary, "Director Salary"),
-              keyExecutiveSalary: pick(salary, "Key Executive Salary"),
-              interestReceived: pick(interestReceived, "Interest Received"),
-              tds: getNumber(tds?.[year]),
-              director: pick(netIncomeBreakdown, "Director"),
-              keyExpenses: pick(netIncomeBreakdown, "Key Expenses"),
-              leadGeneration: pick(netIncomeBreakdown, "Lead Generation"),
-            }}
-          />
+          <>
+            <RevenueReport
+              financialYears={financialYears}
+              year={year}
+              onYearChange={setReportYear}
+              values={valuesFor(year)}
+            />
+            <div style={{ height: 16 }} />
+            {/* SF-REV-02: all financial years in one PDF */}
+            <AllYearsRevenueReport
+              financialYears={financialYears}
+              valuesByYear={Object.fromEntries(financialYears.map((y) => [y, valuesFor(y)]))}
+            />
+          </>
         );
       })()}
 
