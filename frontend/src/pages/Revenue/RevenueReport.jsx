@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useRef, useState } from "react";
+import html2pdf from "html2pdf.js";
 import "./RevenueReport.css";
 
 /* =========================================================
@@ -123,19 +124,41 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {} })
 
   const range = financialYearRange(year);
 
-  // Opens the browser's print window with only the report sheet visible.
-  // Choose "Save as PDF" there. The file name defaults to the page title.
-  function handleDownload() {
-    const previousTitle = document.title;
-    document.title = `Annual Financial Report ${year}`;
+  const sheetRef = useRef(null);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
 
-    const restoreTitle = () => {
-      document.title = previousTitle;
-      window.removeEventListener("afterprint", restoreTitle);
-    };
+  // Creates the PDF file directly in the browser (no print window), so it
+  // also works inside sandboxed previews where window.print() is blocked.
+  async function handleDownload() {
+    if (!sheetRef.current || !year) return;
 
-    window.addEventListener("afterprint", restoreTitle);
-    window.print();
+    setIsDownloading(true);
+    setDownloadError("");
+
+    try {
+      await html2pdf()
+        .set({
+          margin: 8, // mm
+          filename: `Annual-Financial-Report-${year.replace(/\s+/g, "-")}.pdf`,
+          image: { type: "jpeg", quality: 0.98 },
+          html2canvas: {
+            scale: 2,
+            useCORS: true,
+            backgroundColor: "#ffffff",
+            scrollX: 0,
+            scrollY: 0,
+          },
+          jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+        })
+        .from(sheetRef.current)
+        .save();
+    } catch (error) {
+      console.error("Failed to create the Annual Financial Report PDF:", error);
+      setDownloadError("The PDF could not be created. Please try again.");
+    } finally {
+      setIsDownloading(false);
+    }
   }
 
   return (
@@ -145,8 +168,7 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {} })
         <div className="rvr-download-text">
           <strong>Annual Financial Report</strong>
           <small>
-            Choose a financial year and download the report. In the print
-            window that opens, choose "Save as PDF".
+            Choose a financial year and download the report as a PDF file.
           </small>
         </div>
 
@@ -170,20 +192,27 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {} })
             type="button"
             className="rvr-print"
             onClick={handleDownload}
-            disabled={!year}
+            disabled={!year || isDownloading}
           >
-            Download PDF
+            {isDownloading ? "Preparing PDF..." : "Download PDF"}
           </button>
         </div>
 
         {!financialYears.length && (
           <p className="rvr-empty">No financial year available yet.</p>
         )}
+
+        {downloadError && (
+          <p className="rvr-empty rvr-error" role="alert">
+            {downloadError}
+          </p>
+        )}
       </div>
 
       {/* Hidden off-screen; only shown by the print stylesheet. */}
       <div className="rvr-offscreen" aria-hidden="true">
       {year && (
+        <div className="rvr-pdf-page" ref={sheetRef}>
         <article className="rvr-sheet">
           <div className="rvr-inner">
             {/* ---------- title block ---------- */}
@@ -395,13 +424,12 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {} })
             </div>
           </div>
         </article>
-      )}
 
-      {year && (
         <footer className="rvr-footer">
           <span>{REPORT_FORM_CODE}</span>
           <span>All amounts in ₹ · Page 1 of 1</span>
         </footer>
+        </div>
       )}
       </div>
     </section>

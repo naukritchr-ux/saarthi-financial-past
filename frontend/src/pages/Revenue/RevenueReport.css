@@ -3,13 +3,24 @@
    Printable form. All classes are prefixed rvr-.
 ========================================================= */
 
-.rvr-wrap {
+/* The PDF export copies the sheet outside .rvr-wrap, so the variables and
+   font live on the sheet and footer themselves, not only on the wrapper. */
+.rvr-wrap,
+.rvr-sheet,
+.rvr-footer {
   --rvr-ink: #111;
   --rvr-grey: #d9d9d9;
   --rvr-pale: #eeeeee;
-  width: 100%;
   font-family: Arial, Helvetica, sans-serif;
   color: var(--rvr-ink);
+}
+
+.rvr-wrap {
+  width: 100%;
+}
+
+.rvr-error {
+  color: #b64d43 !important;
 }
 
 /* ---------- filter + download card ---------- */
@@ -97,6 +108,12 @@
 }
 
 /* ---------- sheet ---------- */
+
+/* Plain white block that the PDF export captures (sheet + footer line). */
+.rvr-pdf-page {
+  background: #fff;
+  padding-bottom: 2px;
+}
 
 .rvr-sheet {
   border: 2px solid var(--rvr-ink);
