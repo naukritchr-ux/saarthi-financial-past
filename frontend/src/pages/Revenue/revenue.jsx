@@ -23,7 +23,6 @@ import { MdDescription, MdGridView, MdNorthEast, MdTableRows } from "react-icons
 import "./revenue.css";
 import "./revenueDashboard.css";
 import RevenueReport from "./RevenueReport";
-import AllYearsRevenueReport from "./AllYearsRevenueReport";
 
 /* =========================================================
    FINANCIAL YEARS
@@ -1247,20 +1246,29 @@ function Revenue() {
       })()}
 
       <div className="rvd-shell">
-        <aside className="rvd-rail" aria-label="Revenue sections">
-          {[
-            { key: "overview", label: "Dashboard", icon: <MdGridView /> },
-            { key: "data", label: "Revenue data", icon: <MdTableRows /> },
-            { key: "forecast", label: "Forecast", icon: <MdNorthEast /> },
-            { key: "report", label: "Report", icon: <MdDescription /> },
-          ].map((item) => (
-            <button type="button" key={item.key} className={`rvd-rail-item ${activeTab === item.key ? "active" : ""}`} onClick={() => setActiveTab(item.key)}>
-              <span className="rvd-rail-icon">{item.icon}</span>
-              <span>{item.label}</span>
-            </button>
-          ))}
-          <p className="rvd-rail-hint">Pick a section to open it. Amounts in rupees.</p>
-        </aside>
+        {/* Section navigation: sits above the content, before the year pills */}
+        <nav className="rvd-nav" aria-label="Revenue sections">
+          <div className="rvd-nav-items">
+            {[
+              { key: "overview", label: "Dashboard", icon: <MdGridView /> },
+              { key: "data", label: "Revenue data", icon: <MdTableRows /> },
+              { key: "forecast", label: "Forecast", icon: <MdNorthEast /> },
+              { key: "report", label: "Report", icon: <MdDescription /> },
+            ].map((item) => (
+              <button
+                type="button"
+                key={item.key}
+                className={`rvd-nav-item ${activeTab === item.key ? "active" : ""}`}
+                aria-current={activeTab === item.key ? "page" : undefined}
+                onClick={() => setActiveTab(item.key)}
+              >
+                <span className="rvd-nav-icon">{item.icon}</span>
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+          <p className="rvd-nav-hint">Pick a section to open it. Amounts in rupees.</p>
+        </nav>
         <div className="rvd-main">
 
       {activeTab === "overview" && (
@@ -1684,46 +1692,34 @@ function Revenue() {
         const year = financialYears.includes(reportYear)
           ? reportYear
           : financialYears[financialYears.length - 1];
-        // Every figure of one financial year, in the shape both reports expect.
-        const valuesFor = (y) => {
-          const pick = (rows, row) => getNumber(rows?.[row]?.[y]);
-          return {
-            recruitmentRevenue: pick(revenue, "Recruitment Revenue"),
-            franchiseeRevenue: pick(revenue, "Franchisee Revenue"),
-            jobPortalRevenue: pick(revenue, "Job portal Revenue"),
-            recruitmentExpenditure: pick(expenditure, "Recruitment Expenditure"),
-            franchiseeExpenditure: pick(expenditure, "Franchisee Expenditure"),
-            jobPortalExpenditure: pick(expenditure, "Job portal Expenditure"),
-            otherExpenditure: pick(expenditure, "Other Expenditure"),
-            depreciation: pick(expenditure, "Depreciation"),
-            incomeTax: pick(expenditure, "Income Tax"),
-            recruitmentSalary: pick(salary, "Recruitment Salary"),
-            franchiseeSalary: pick(salary, "Franchisee Salary"),
-            directorSalary: pick(salary, "Director Salary"),
-            keyExecutiveSalary: pick(salary, "Key Executive Salary"),
-            interestReceived: pick(interestReceived, "Interest Received"),
-            tds: getNumber(tds?.[y]),
-            director: pick(netIncomeBreakdown, "Director"),
-            keyExpenses: pick(netIncomeBreakdown, "Key Expenses"),
-            leadGeneration: pick(netIncomeBreakdown, "Lead Generation"),
-          };
-        };
+        const pick = (rows, row) => getNumber(rows?.[row]?.[year]);
 
         return (
-          <>
-            <RevenueReport
-              financialYears={financialYears}
-              year={year}
-              onYearChange={setReportYear}
-              values={valuesFor(year)}
-            />
-            <div style={{ height: 16 }} />
-            {/* SF-REV-02: all financial years in one PDF */}
-            <AllYearsRevenueReport
-              financialYears={financialYears}
-              valuesByYear={Object.fromEntries(financialYears.map((y) => [y, valuesFor(y)]))}
-            />
-          </>
+          <RevenueReport
+            financialYears={financialYears}
+            year={year}
+            onYearChange={setReportYear}
+            values={{
+              recruitmentRevenue: pick(revenue, "Recruitment Revenue"),
+              franchiseeRevenue: pick(revenue, "Franchisee Revenue"),
+              jobPortalRevenue: pick(revenue, "Job portal Revenue"),
+              recruitmentExpenditure: pick(expenditure, "Recruitment Expenditure"),
+              franchiseeExpenditure: pick(expenditure, "Franchisee Expenditure"),
+              jobPortalExpenditure: pick(expenditure, "Job portal Expenditure"),
+              otherExpenditure: pick(expenditure, "Other Expenditure"),
+              depreciation: pick(expenditure, "Depreciation"),
+              incomeTax: pick(expenditure, "Income Tax"),
+              recruitmentSalary: pick(salary, "Recruitment Salary"),
+              franchiseeSalary: pick(salary, "Franchisee Salary"),
+              directorSalary: pick(salary, "Director Salary"),
+              keyExecutiveSalary: pick(salary, "Key Executive Salary"),
+              interestReceived: pick(interestReceived, "Interest Received"),
+              tds: getNumber(tds?.[year]),
+              director: pick(netIncomeBreakdown, "Director"),
+              keyExpenses: pick(netIncomeBreakdown, "Key Expenses"),
+              leadGeneration: pick(netIncomeBreakdown, "Lead Generation"),
+            }}
+          />
         );
       })()}
 
