@@ -116,6 +116,39 @@ function createEmptyRevenueData(financialYears = []) {
   };
 }
 
+function isAmount(value) {
+  if (value === null || value === undefined || String(value).trim() === "") return false;
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0;
+}
+
+const REQUIRED_SECTIONS = {
+  revenue: REVENUE_ROWS,
+  expenditure: EXPENDITURE_ROWS,
+  salary: SALARY_ROWS,
+};
+
+// Required amounts must be present; optional ones may be blank but not negative or text.
+function findInvalidAmounts(data, years) {
+  const invalid = [];
+  const optional = (value, label) => {
+    if (value !== "" && value !== null && value !== undefined && !isAmount(value)) invalid.push(label);
+  };
+  years.forEach((year) => {
+    Object.entries(REQUIRED_SECTIONS).forEach(([section, rows]) => {
+      rows.forEach((row) => {
+        if (!isAmount(data?.[section]?.[row]?.[year])) invalid.push(`${row}, ${year}`);
+      });
+    });
+    optional(data?.interestReceived?.["Interest Received"]?.[year], `Interest Received, ${year}`);
+    optional(data?.tds?.[year], `TDS, ${year}`);
+    ["Director", "Key Expenses", "Lead Generation"].forEach((row) => {
+      optional(data?.netIncomeBreakdown?.[row]?.[year], `${row}, ${year}`);
+    });
+  });
+  return invalid;
+}
+
 /* =========================================================
    CALCULATIONS
 ========================================================= */
@@ -449,6 +482,18 @@ async function saveRevenueData(req, res) {
 
     // Save only years that already exist in the revenue table.
     const financialYears = sortFinancialYears((existingRows || []).map((row) => row.financial_year));
+
+    // Validate every year before writing anything, so that an empty or
+    // partial request can never overwrite stored figures with zero.
+    const invalid = findInvalidAmounts(incomingData, financialYears);
+    if (financialYears.length === 0 || invalid.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: invalid.length
+          ? `Nothing was saved. Missing or invalid amount: ${invalid[0]}.`
+          : "Nothing was saved. There are no financial years to update.",
+      });
+    }
     for (const year of financialYears) {
       const calculated = calculateNetIncomeForYear(
         year,
@@ -683,6 +728,15 @@ async function addFinancialYear(req, res) {
       return roundToTwo(number);
     };
     const field = (section, row) => amount(entry?.[section]?.[row], row);
+
+    const missing = Object.entries(REQUIRED_SECTIONS)
+      .flatMap(([section, rows]) => rows.filter((row) => !isAmount(entry?.[section]?.[row])));
+    if (missing.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: `Fill all Revenue, Expenditure and Salary fields (enter 0 if none). First problem: ${missing[0]}.`,
+      });
+    }
 
     const tds = amount(entry.tds, "TDS");
     const director = amount(entry.netIncomeBreakdown?.Director, "Director");

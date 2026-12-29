@@ -120,7 +120,7 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {} })
     v("tds") + v("director") + v("keyExpenses") + v("leadGeneration");
 
   const costPercent = totalRevenue > 0 ? (totalCosts / totalRevenue) * 100 : NaN;
-  const netMargin = totalRevenue > 0 ? (netIncome / totalRevenue) * 100 : NaN;
+  const netMargin = totalRevenueWithInterest > 0 ? (netIncome / totalRevenueWithInterest) * 100 : NaN;
 
   const range = financialYearRange(year);
 
@@ -406,7 +406,7 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {} })
                     <tr><td>Total Costs</td><td className="rvr-num">{money(totalCosts)}</td></tr>
                     <tr className="rvr-strong"><td>Net Income</td><td className="rvr-num">{money(netIncome)}</td></tr>
                     <tr><td>Total Costs as % of Revenue</td><td className="rvr-num">{percent(costPercent)}</td></tr>
-                    <tr><td>Net Margin (Net Income ÷ Revenue)</td><td className="rvr-num">{percent(netMargin)}</td></tr>
+                    <tr><td>Net Margin (Net Income ÷ Total Revenue incl. Interest)</td><td className="rvr-num">{percent(netMargin)}</td></tr>
                   </tbody>
                 </table>
               </div>

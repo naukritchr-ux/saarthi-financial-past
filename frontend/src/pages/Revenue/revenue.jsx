@@ -23,6 +23,7 @@ import { MdDescription, MdGridView, MdNorthEast, MdTableRows } from "react-icons
 import "./revenue.css";
 import "./revenueDashboard.css";
 import RevenueReport from "./RevenueReport";
+import CompareYears from "./CompareYears";
 
 /* =========================================================
    FINANCIAL YEARS
@@ -337,6 +338,8 @@ function Revenue() {
   const [isSaved, setIsSaved] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [isDirty, setIsDirty] = useState(false);
 
   // Popup state for validation, success, and save errors.
   const [savePopup, setSavePopup] = useState({
@@ -469,6 +472,7 @@ function Revenue() {
         }
       } catch (error) {
         console.error("Failed to load shared Revenue data:", error);
+        if (isMounted) setLoadError(error.message || "Unable to load Revenue data.");
       } finally {
         if (isMounted) {
           setIsLoading(false);
@@ -531,6 +535,7 @@ function Revenue() {
   function handleRevenueChange(row, year, value) {
     if (isSaved || isLoading || isSaving) return;
 
+    setIsDirty(true);
     setRevenue((previous) => ({
       ...previous,
       [row]: {
@@ -543,6 +548,7 @@ function Revenue() {
   function handleExpenditureChange(row, year, value) {
     if (isSaved || isLoading || isSaving) return;
 
+    setIsDirty(true);
     setExpenditure((previous) => ({
       ...previous,
       [row]: {
@@ -555,6 +561,7 @@ function Revenue() {
   function handleSalaryChange(row, year, value) {
     if (isSaved || isLoading || isSaving) return;
 
+    setIsDirty(true);
     setSalary((previous) => ({
       ...previous,
       [row]: {
@@ -567,6 +574,7 @@ function Revenue() {
   function handleInterestReceivedChange(row, year, value) {
     if (isSaved || isLoading || isSaving) return;
 
+    setIsDirty(true);
     setInterestReceived((previous) => ({
       ...previous,
       [row]: {
@@ -579,6 +587,7 @@ function Revenue() {
   function handleTdsChange(year, value) {
     if (isSaved || isLoading || isSaving) return;
 
+    setIsDirty(true);
     setTds((previous) => ({
       ...previous,
       [year]: value,
@@ -588,6 +597,7 @@ function Revenue() {
   function handleBreakdownChange(row, year, value) {
     if (isSaved || isLoading || isSaving) return;
 
+    setIsDirty(true);
     setNetIncomeBreakdown((previous) => ({
       ...previous,
       [row]: {
@@ -745,6 +755,15 @@ function Revenue() {
   async function handleSave() {
     if (isLoading || isSaving) return;
 
+    if (loadError || financialYears.length === 0) {
+      showSavePopup({
+        success: false,
+        title: "Nothing to Save",
+        message: "Revenue data is not loaded. Refresh the page and try again.",
+      });
+      return;
+    }
+
     const { allFieldsFilled } = checkRevenueFields();
 
     if (!allFieldsFilled) {
@@ -855,6 +874,7 @@ function Revenue() {
       }
 
       setIsSaved(true);
+      setIsDirty(false);
 
       showSavePopup({
         success: true,
@@ -948,6 +968,14 @@ function Revenue() {
   }
 
   function openAddEntry() {
+    if (isDirty) {
+      showSavePopup({
+        success: false,
+        title: "Unsaved Changes",
+        message: "Save your edits before adding a financial year.",
+      });
+      return;
+    }
     setNewYear("");
     setShowAddYear(true);
   }
@@ -1151,6 +1179,7 @@ function Revenue() {
           </div>
           <div className="rvd-banner-actions">
             <button type="button" className="rvd-btn rvd-btn-ghost" onClick={openAddEntry} disabled={isLoading || isSaving}>+ Add entry</button>
+            <button type="button" className="rvd-btn rvd-btn-ghost" onClick={() => setActiveTab("compare")} disabled={isLoading || isSaving}>Compare two years</button>
             {activeTab === "data" && <>
               <button type="button" className="rvd-btn rvd-btn-ghost" onClick={handleEdit} disabled={isLoading || isSaving}>Edit</button>
               <button type="button" className="rvd-btn rvd-btn-gold" onClick={handleSave} disabled={isLoading || isSaving}>{isSaving ? "Saving..." : "Save"}</button>
@@ -1273,8 +1302,9 @@ function Revenue() {
             ))}
           </div>
 
+          {loadError && <div className="rvd-empty" role="alert">{loadError} Refresh the page to try again.</div>}
           {isLoading && <div className="rvd-empty">Loading revenue data...</div>}
-          {!isLoading && ov.rows.length === 0 && <div className="rvd-empty">No financial years yet. Use “+ Add entry” to create the first one.</div>}
+          {!isLoading && !loadError && ov.rows.length === 0 && <div className="rvd-empty">No financial years yet. Use “+ Add entry” to create the first one.</div>}
 
           {ov.rows.length > 0 && <>
           {/* PRIMARY KPIs */}
@@ -1536,7 +1566,7 @@ function Revenue() {
                 isForecast: false,
               })),
               ...[1, 2].map((step, index) => {
-                const base = projectAt(0, step);
+                const base = projectAt(scenarioAdjustment, step);
                 const low = projectAt(-0.05, step);
                 const high = projectAt(0.05, step);
                 return {
@@ -1601,7 +1631,7 @@ function Revenue() {
                 <article className="rvd-card">
                   <span className="rvd-eyebrow">OUTLOOK · {forecastScenario.toUpperCase()} CASE</span>
                   <h2>{actualYearsWord} years actual, two years forecast</h2>
-                  <p className="rvd-sub">Solid line is entered data; dashed line is the base case.</p>
+                  <p className="rvd-sub">Solid line is entered data; dashed line is the {forecastScenario} case.</p>
                   <div className="rvd-chart rvd-chart-outlook">
                     <ResponsiveContainer width="100%" height="100%">
                       <ComposedChart data={outlookData} margin={{ top: 22, right: 12, left: 0, bottom: 4 }}>
@@ -1631,7 +1661,7 @@ function Revenue() {
                   <div className="rvd-legend">
                     <span><i style={{ background: "#12263f" }} />Revenue</span>
                     <span><i style={{ background: "#c9a227" }} />Net income</span>
-                    <span className="rvd-legend-note">Dashed line = base case · shaded = low to high</span>
+                    <span className="rvd-legend-note">Dashed line = {forecastScenario} case · shaded = low to high</span>
                   </div>
                 </article>
 
@@ -1713,6 +1743,18 @@ function Revenue() {
           />
         );
       })()}
+
+      {activeTab === "compare" && (
+        <CompareYears
+          financialYears={financialYears}
+          groups={[
+            { title: "revenue", rows: revenue },
+            { title: "expenditure", rows: expenditure, isCost: true },
+            { title: "salary", rows: salary, isCost: true },
+            { title: "interest", rows: interestReceived },
+          ]}
+        />
+      )}
 
       {activeTab === "data" && <>
       <div className="rvd-screen rvd-data-screen">
