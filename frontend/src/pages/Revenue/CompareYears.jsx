@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import "./RevenueReport.css";
+import CompareCharts from "./CompareCharts";
 
 const money = (n) => `${n < 0 ? "-" : ""}₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -31,13 +32,19 @@ function CompareYears({ financialYears, groups }) {
     );
   };
 
-  // The three items that moved net income the most.
+  // Every item that moved net income, largest effect first.
   const movers = ready
     ? groups
         .flatMap((g) => Object.entries(g.rows).map(([name, row]) => ({ name, effect: (g.isCost ? -1 : 1) * (num(row?.[to]) - num(row?.[from])) })))
         .filter((m) => m.effect !== 0)
         .sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect))
-        .slice(0, 3)
+    : [];
+
+  const totalRows = ready
+    ? [
+        ...groups.map((g) => ({ name: g.title[0].toUpperCase() + g.title.slice(1), [from]: total(g, from), [to]: total(g, to) })),
+        { name: "Net income", [from]: netIncome(from), [to]: netIncome(to) },
+      ]
     : [];
 
   const picker = (id, label, value, onChange, other) => (
@@ -63,12 +70,14 @@ function CompareYears({ financialYears, groups }) {
         </div>
       </div>
 
+      {ready && <CompareCharts from={from} to={to} totals={totalRows} effects={movers} />}
+
       {ready && (
         <article className="rvd-card">
           <h2>{from} compared with {to}</h2>
           <p className="rvd-sub">
             Net income {netIncome(to) >= netIncome(from) ? "rose" : "fell"} by {money(Math.abs(netIncome(to) - netIncome(from)))}.
-            {movers.length > 0 && ` Biggest effects: ${movers.map((m) => `${m.name} (${m.effect > 0 ? "+" : ""}${money(m.effect)})`).join(", ")}.`}
+            {movers.length > 0 && ` Biggest effects: ${movers.slice(0, 3).map((m) => `${m.name} (${m.effect > 0 ? "+" : ""}${money(m.effect)})`).join(", ")}.`}
           </p>
           <div className="rvd-table-wrap">
             <table className="rvd-table">
