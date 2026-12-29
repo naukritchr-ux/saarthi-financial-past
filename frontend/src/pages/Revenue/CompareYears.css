@@ -1,0 +1,30 @@
+.cmpx { display: flex; flex-direction: column; gap: 16px; min-width: 0; color: #12263f; }
+.cmpx h2 { font-size: var(--rvd-fs-card-title); }
+.cmpx h3 { margin-bottom: 10px; font-size: 15px; }
+.cmpx p, .cmpx small, .cmpx-muted { color: #5b6b7c; font-size: 12px; }
+.cmpx-header, .cmpx-pickers { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.cmpx-pick { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+.cmpx-pick select { padding: 8px 12px; border: 1px solid #e7d7aa; border-radius: 8px; background: #fffdf7; color: #12263f; font: inherit; }
+.cmpx-card { min-width: 0; padding: 16px; border: 1px solid #eadfc4; border-radius: 14px; background: #fffdf7; }
+.cmpx-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.cmpx-kpis .cmpx-card { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.cmpx-kpis .cmpx-card:nth-child(5) { background: #12263f; border-color: #12263f; color: #fff; }
+.cmpx-kpis .cmpx-card:nth-child(5) small, .cmpx-kpis .cmpx-card:nth-child(5) span { color: #c9d3e0; }
+.cmpx-kpis strong { font-size: 22px; }
+.cmpx-label { font-weight: 700; }
+.cmpx-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+.cmpx table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cmpx th, .cmpx td { padding: 9px 8px; border-bottom: 1px solid #eee9dc; text-align: right; }
+.cmpx th { background: #12263f; color: #fff; font-size: 12px; }
+.cmpx th:first-child, .cmpx td:first-child { text-align: left; }
+.cmpx-scroll { overflow-x: auto; }
+.cmpx-donuts { display: grid; grid-template-columns: 1fr 1fr; text-align: center; font-size: 13px; }
+.cmpx-donuts small { display: block; }
+.cmpx-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin-top: 12px; list-style: none; font-size: 12px; }
+.cmpx-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; }
+.cmpx-alert { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid #eee9dc; font-size: 13px; }
+.cmpx-alert span:first-child { color: #8b6a20; }
+.cmpx-alert b { margin-left: auto; }
+.cmpx-good { color: #2f7d5b; font-weight: 600; }
+.cmpx-bad { color: #b64d43; font-weight: 600; }
+.cmpx-header { padding: 16px 22px; border: 1px solid #eadfc4; border-radius: 14px; background: #fffdf7; }
