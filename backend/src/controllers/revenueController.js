@@ -789,6 +789,21 @@ async function unlockYears(req, res) {
   }
 }
 
+// DELETE /api/revenue/years/:year  (only an unlocked year)
+async function deleteFinancialYear(req, res) {
+  try {
+    if (!supabase) return res.status(500).json({ success: false, message: "Supabase configuration is missing." });
+    const { data, error } = await supabase.from(TABLE_NAME).delete()
+      .eq("financial_year", req.params.year).eq("is_locked", false).select("id");
+    if (error) throw error;
+    if (!data?.length) return res.status(409).json({ success: false, message: "Press Edit on this year before deleting it." });
+    return res.status(200).json({ success: true });
+  } catch (error) {
+    console.error("DELETE FINANCIAL YEAR ERROR:", error);
+    return res.status(500).json({ success: false, message: error.message || "Unable to delete the year." });
+  }
+}
+
 /* =========================================================
    EXPORT CONTROLLER FUNCTIONS
 ========================================================= */
@@ -798,4 +813,5 @@ module.exports = {
   saveRevenueData,
   addFinancialYear,
   unlockYears,
+  deleteFinancialYear,
 };

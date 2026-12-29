@@ -49,7 +49,7 @@ function generatedDate() {
   });
 }
 
-function RevenueReport({ financialYears = [], year, onYearChange, values = {} }) {
+function RevenueReport({ financialYears = [], year, onYearChange, values = {}, previous = null }) {
   const v = (key) => toNumber(values[key]);
 
   /* ---------- business lines ---------- */
@@ -123,6 +123,8 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {} })
   const netMargin = totalRevenueWithInterest > 0 ? (netIncome / totalRevenueWithInterest) * 100 : NaN;
 
   const range = financialYearRange(year);
+  const change = (now, before) =>
+    before > 0 ? `${now >= before ? "+" : ""}${percent(((now - before) / before) * 100)}` : "\u2014";
 
   const sheetRef = useRef(null);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -344,6 +346,18 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {} })
                         <td key={line.name} className="rvr-num">{money(line.final)}</td>
                       ))}
                     </tr>
+                    <tr>
+                      <td>Revenue vs previous year</td>
+                      {lines.map((line, i) => (
+                        <td key={line.name} className="rvr-num">{change(line.revenue, previous?.revenue[i])}</td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td>Result</td>
+                      {lines.map((line) => (
+                        <td key={line.name} className={`rvr-num ${line.final < 0 ? "rvr-loss" : ""}`}>{line.final < 0 ? "LOSS" : "Profit"}</td>
+                      ))}
+                    </tr>
                   </tbody>
                 </table>
 
@@ -420,6 +434,7 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {} })
                     <tr><td>Total Revenue (incl. Interest)</td><td className="rvr-num">{money(totalRevenueWithInterest)}</td></tr>
                     <tr><td>Total Costs</td><td className="rvr-num">{money(totalCosts)}</td></tr>
                     <tr className="rvr-strong"><td>Net Income</td><td className="rvr-num">{money(netIncome)}</td></tr>
+                    <tr><td>Net Income vs {previous?.year || "previous year"}</td><td className="rvr-num">{change(netIncome, previous?.netIncome)}</td></tr>
                     <tr><td>Total Costs as % of Revenue</td><td className="rvr-num">{percent(costPercent)}</td></tr>
                     <tr><td>Net Margin (Net Income ÷ Total Revenue incl. Interest)</td><td className="rvr-num">{percent(netMargin)}</td></tr>
                   </tbody>

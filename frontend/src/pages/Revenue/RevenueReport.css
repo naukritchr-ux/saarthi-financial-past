@@ -463,3 +463,8 @@
     print-color-adjust: exact;
   }
 }
+
+.rvr-table td.rvr-loss {
+  color: #b00020;
+  font-weight: 700;
+}
