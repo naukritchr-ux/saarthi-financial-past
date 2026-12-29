@@ -336,7 +336,8 @@ function Revenue() {
     createInitialBreakdownData(financialYears)
   );
 
-  const [isSaved, setIsSaved] = useState(false);
+  const [lockedYears, setLockedYears] = useState([]);
+  const isSaved = financialYears.length > 0 && financialYears.every((year) => lockedYears.includes(year));
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -403,7 +404,7 @@ function Revenue() {
             setInterestReceived(createInitialData(interestRows, result.years || []));
             setTds(createInitialTdsData(result.years || []));
             setNetIncomeBreakdown(createInitialBreakdownData(result.years || []));
-            setIsSaved(false);
+            setLockedYears(result.lockedYears || []);
           }
 
           return;
@@ -453,13 +454,6 @@ function Revenue() {
           result.years || []
         );
 
-        const lockState = checkAllRequiredFields(
-          loadedRevenue,
-          loadedExpenditure,
-          loadedSalary,
-          result.years || []
-        ).allFieldsFilled;
-
         if (isMounted) {
           setFinancialYears(result.years || []);
           setSelectedFinancialYear((result.years || []).slice(-1)[0] || "");
@@ -469,7 +463,7 @@ function Revenue() {
           setInterestReceived(loadedInterestReceived);
           setTds(loadedTds);
           setNetIncomeBreakdown(loadedBreakdown);
-          setIsSaved(lockState);
+          setLockedYears(result.lockedYears || []);
         }
       } catch (error) {
         console.error("Failed to load shared Revenue data:", error);
@@ -508,7 +502,7 @@ function Revenue() {
       setInterestReceived(normalizeRowData(result.data?.interestReceived, interestRows, years));
       setTds(normalizeTds(result.data?.tds, years));
       setNetIncomeBreakdown(normalizeBreakdown(result.data?.netIncomeBreakdown, years));
-      setIsSaved(true);
+      setLockedYears(result.lockedYears || []);
       setNewYear("");
       setNewEntryData({
         revenue: Object.fromEntries(revenueRows.map((row) => [row, ""])),
@@ -534,7 +528,7 @@ function Revenue() {
   ======================================================= */
 
   function handleRevenueChange(row, year, value) {
-    if (isSaved || isLoading || isSaving) return;
+    if (lockedYears.includes(year) || isLoading || isSaving) return;
 
     setIsDirty(true);
     setRevenue((previous) => ({
@@ -547,7 +541,7 @@ function Revenue() {
   }
 
   function handleExpenditureChange(row, year, value) {
-    if (isSaved || isLoading || isSaving) return;
+    if (lockedYears.includes(year) || isLoading || isSaving) return;
 
     setIsDirty(true);
     setExpenditure((previous) => ({
@@ -560,7 +554,7 @@ function Revenue() {
   }
 
   function handleSalaryChange(row, year, value) {
-    if (isSaved || isLoading || isSaving) return;
+    if (lockedYears.includes(year) || isLoading || isSaving) return;
 
     setIsDirty(true);
     setSalary((previous) => ({
@@ -573,7 +567,7 @@ function Revenue() {
   }
 
   function handleInterestReceivedChange(row, year, value) {
-    if (isSaved || isLoading || isSaving) return;
+    if (lockedYears.includes(year) || isLoading || isSaving) return;
 
     setIsDirty(true);
     setInterestReceived((previous) => ({
@@ -586,7 +580,7 @@ function Revenue() {
   }
 
   function handleTdsChange(year, value) {
-    if (isSaved || isLoading || isSaving) return;
+    if (lockedYears.includes(year) || isLoading || isSaving) return;
 
     setIsDirty(true);
     setTds((previous) => ({
@@ -596,7 +590,7 @@ function Revenue() {
   }
 
   function handleBreakdownChange(row, year, value) {
-    if (isSaved || isLoading || isSaving) return;
+    if (lockedYears.includes(year) || isLoading || isSaving) return;
 
     setIsDirty(true);
     setNetIncomeBreakdown((previous) => ({
@@ -609,7 +603,8 @@ function Revenue() {
   }
 
   function checkRevenueFields() {
-    return checkAllRequiredFields(revenue, expenditure, salary, financialYears);
+    const openYears = financialYears.filter((year) => !lockedYears.includes(year));
+    return checkAllRequiredFields(revenue, expenditure, salary, openYears);
   }
 
   /* =======================================================
@@ -765,6 +760,15 @@ function Revenue() {
       return;
     }
 
+    if (isSaved) {
+      showSavePopup({
+        success: false,
+        title: "Nothing to Save",
+        message: "All years are locked. Press Edit to change one.",
+      });
+      return;
+    }
+
     const { allFieldsFilled } = checkRevenueFields();
 
     if (!allFieldsFilled) {
@@ -772,7 +776,7 @@ function Revenue() {
         success: false,
         title: "Required Fields Missing",
         message:
-          "Please fill all required Revenue, Expenditure and Salary fields for every financial year before saving.",
+          "Please fill all required Revenue, Expenditure and Salary fields for every unlocked year before saving.",
       });
       return;
     }
@@ -874,7 +878,7 @@ function Revenue() {
         );
       }
 
-      setIsSaved(true);
+      setLockedYears(result.lockedYears || []);
       setIsDirty(false);
 
       showSavePopup({
@@ -901,9 +905,21 @@ function Revenue() {
      EDIT
   ======================================================= */
 
-  function handleEdit() {
+  // Unlocks the years on screen. Choose one year first to unlock only that year.
+  async function handleEdit() {
     if (isLoading || isSaving) return;
-    setIsSaved(false);
+    try {
+      const response = await fetch(`${REVENUE_API_URL}/unlock`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ years: displayYears }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || "Unable to unlock.");
+      setLockedYears(result.lockedYears || []);
+    } catch (error) {
+      showSavePopup({ success: false, title: "Unable to Edit", message: error.message });
+    }
   }
 
   /* =======================================================
@@ -1016,7 +1032,7 @@ function Revenue() {
           <td key={year}>
             <AmountInput
               value={values?.[row]?.[year] ?? ""}
-              disabled={isSaved || isLoading || isSaving}
+              disabled={lockedYears.includes(year) || isLoading || isSaving}
               onChange={(value) => onChange(row, year, value)}
             />
           </td>
@@ -1983,7 +1999,7 @@ function Revenue() {
                   <td key={year}>
                     <AmountInput
                       value={tds?.[year] ?? ""}
-                      disabled={isSaved || isLoading || isSaving}
+                      disabled={lockedYears.includes(year) || isLoading || isSaving}
                       onChange={(value) => handleTdsChange(year, value)}
                     />
                   </td>
@@ -2000,7 +2016,7 @@ function Revenue() {
                         value={
                           netIncomeBreakdown?.[row]?.[year] ?? ""
                         }
-                        disabled={isSaved || isLoading || isSaving}
+                        disabled={lockedYears.includes(year) || isLoading || isSaving}
                         onChange={(value) =>
                           handleBreakdownChange(row, year, value)
                         }

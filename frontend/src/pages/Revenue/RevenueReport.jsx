@@ -137,7 +137,7 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {} })
     setDownloadError("");
 
     try {
-      await html2pdf()
+      const worker = html2pdf()
         .set({
           margin: 8, // mm
           filename: `Annual-Financial-Report-${year.replace(/\s+/g, "-")}.pdf`,
@@ -151,8 +151,23 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {} })
           },
           jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
         })
-        .from(sheetRef.current)
-        .save();
+        .from(sheetRef.current);
+
+      // Place the whole form on exactly one A4 page, shrinking it if needed,
+      // so a row is never split and "Page 1 of 1" stays true.
+      await worker.toPdf();
+      const canvas = await worker.get("canvas");
+      const pdf = await worker.get("pdf");
+      const oldPages = pdf.internal.getNumberOfPages();
+      pdf.addPage();
+      for (let page = 0; page < oldPages; page += 1) pdf.deletePage(1);
+      const ratio = Math.min(194 / canvas.width, 281 / canvas.height);
+      const width = canvas.width * ratio;
+      pdf.addImage(
+        canvas.toDataURL("image/jpeg", 0.98), "JPEG",
+        (210 - width) / 2, 8, width, canvas.height * ratio
+      );
+      await worker.save();
     } catch (error) {
       console.error("Failed to create the Annual Financial Report PDF:", error);
       setDownloadError("The PDF could not be created. Please try again.");
