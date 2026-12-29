@@ -23,6 +23,7 @@ import { MdDescription, MdGridView, MdNorthEast, MdTableRows } from "react-icons
 import "./revenue.css";
 import "./revenueDashboard.css";
 import RevenueReport from "./RevenueReport";
+import ExtraCharts from "./ExtraCharts";
 import CompareYears from "./CompareYears";
 
 /* =========================================================
@@ -1159,7 +1160,7 @@ function Revenue() {
     ];
 
     return {
-      rows, tot, kpis, kpis2, cagr, lines, lossRows, gauge, ratios,
+      all, rows, tot, kpis, kpis2, cagr, lines, lossRows, gauge, ratios,
       attention: issues.slice(0, 6),
       periodLabel: all.length ? `${ovShortFy(all[0].year)} to ${ovShortFy(all[all.length - 1].year)}` : "—",
       asOf: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }),
@@ -1434,6 +1435,8 @@ function Revenue() {
               </div>
             </article>
           </div>
+
+          <ExtraCharts rows={ov.rows} allRows={ov.all} expenditure={expenditure} expenditureRows={expenditureRows} />
 
           {/* SUMMARY TABLE */}
           <article className="rvd-card">
