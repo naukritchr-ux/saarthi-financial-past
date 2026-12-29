@@ -23,6 +23,7 @@ import { MdDescription, MdGridView, MdNorthEast, MdTableRows } from "react-icons
 import "./revenue.css";
 import "./revenueDashboard.css";
 import RevenueReport from "./RevenueReport";
+import AllYearsRevenueReport from "./AllYearsRevenueReport";
 import ExtraCharts from "./ExtraCharts";
 import CompareYears from "./CompareYears";
 
@@ -1770,6 +1771,7 @@ function Revenue() {
         const pick = (rows, row) => getNumber(rows?.[row]?.[year]);
 
         return (
+          <>
           <RevenueReport
             financialYears={financialYears}
             year={year}
@@ -1803,6 +1805,33 @@ function Revenue() {
               leadGeneration: pick(netIncomeBreakdown, "Lead Generation"),
             }}
           />
+          <AllYearsRevenueReport
+            financialYears={financialYears}
+            valuesByYear={Object.fromEntries(financialYears.map((item) => {
+              const get = (values, row) => getNumber(values[row]?.[item]);
+              return [item, {
+                recruitmentRevenue: get(revenue, "Recruitment Revenue"),
+                franchiseeRevenue: get(revenue, "Franchisee Revenue"),
+                jobPortalRevenue: get(revenue, "Job portal Revenue"),
+                recruitmentExpenditure: get(expenditure, "Recruitment Expenditure"),
+                franchiseeExpenditure: get(expenditure, "Franchisee Expenditure"),
+                jobPortalExpenditure: get(expenditure, "Job portal Expenditure"),
+                otherExpenditure: get(expenditure, "Other Expenditure"),
+                depreciation: get(expenditure, "Depreciation"),
+                incomeTax: get(expenditure, "Income Tax"),
+                recruitmentSalary: get(salary, "Recruitment Salary"),
+                franchiseeSalary: get(salary, "Franchisee Salary"),
+                directorSalary: get(salary, "Director Salary"),
+                keyExecutiveSalary: get(salary, "Key Executive Salary"),
+                interestReceived: get(interestReceived, "Interest Received"),
+                tds: getNumber(tds?.[item]),
+                director: get(netIncomeBreakdown, "Director"),
+                keyExpenses: get(netIncomeBreakdown, "Key Expenses"),
+                leadGeneration: get(netIncomeBreakdown, "Lead Generation"),
+              }];
+            }))}
+          />
+          </>
         );
       })()}
 
