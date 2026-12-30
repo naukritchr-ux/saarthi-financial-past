@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import SaveConfirm from "./SaveConfirm";
+import { findSaveWarnings } from "./duplicateCheck";
 import { createPortal } from "react-dom";
 import "./TaxReturnSummary.css";
 
@@ -625,19 +627,21 @@ function TaxReturnSummary() {
     [form.refundAmountBeforeInterest, form.interest]
   );
 
+  const hasAssessment = trHasAssessment(form);
+
   const differenceIncome = useMemo(
-    () => num(form.totalAssessedIncome) - num(form.grossIncome),
-    [form.totalAssessedIncome, form.grossIncome]
+    () => hasAssessment ? num(form.totalAssessedIncome) - num(form.grossIncome) : 0,
+    [hasAssessment, form.totalAssessedIncome, form.grossIncome]
   );
 
   const differenceIncomeTax = useMemo(
-    () => num(form.totalAssessedTaxPayable) - num(form.taxPayable),
-    [form.totalAssessedTaxPayable, form.taxPayable]
+    () => hasAssessment ? num(form.totalAssessedTaxPayable) - num(form.taxPayable) : 0,
+    [hasAssessment, form.totalAssessedTaxPayable, form.taxPayable]
   );
 
   const differenceReturn = useMemo(
-    () => refundDue - netRefundAmount,
-    [refundDue, netRefundAmount]
+    () => hasAssessment ? refundDue - netRefundAmount : 0,
+    [hasAssessment, refundDue, netRefundAmount]
   );
 
   const showMessage = (text, type = "success") => {
@@ -796,14 +800,12 @@ function TaxReturnSummary() {
         item => item.financialYear === financialYear
       )?.assessmentYear || "";
 
-    setForm({
-      ...INITIAL_FORM,
+    setForm(previous => ({
+      ...previous,
       financialYear,
       assessmentYear,
-    });
+    }));
 
-    setRecordId(null);
-    setIsEditing(false);
     setMessage("");
     setMessageType("");
   };
@@ -2547,17 +2549,17 @@ function TaxReturnSummary() {
           <div className="tax-difference-grid">
             <div className="tax-difference-card">
               <span>Difference in Income</span>
-              <strong>{money(differenceIncome)}</strong>
+              <strong>{hasAssessment ? money(differenceIncome) : "No assessment"}</strong>
             </div>
 
             <div className="tax-difference-card">
               <span>Difference in Income Tax</span>
-              <strong>{money(differenceIncomeTax)}</strong>
+              <strong>{hasAssessment ? money(differenceIncomeTax) : "No assessment"}</strong>
             </div>
 
             <div className="tax-difference-card">
               <span>Difference in Return (Expected − Assessment Net Refund)</span>
-              <strong>{money(differenceReturn)}</strong>
+              <strong>{hasAssessment ? money(differenceReturn) : "No assessment"}</strong>
             </div>
           </div>
         </section>
@@ -2606,35 +2608,14 @@ function TaxReturnSummary() {
       </section>
 
       {showConfirm && (
-        <div className="tax-modal-overlay">
-          <div className="tax-confirm-modal">
-            <h3>Confirm Save</h3>
-
-            <p>
-              Are you sure you want to save the Tax Return
-              Summary for FY {form.financialYear} under{" "}
-              {form.dataCategory || category}?
-            </p>
-
-            <div className="tax-modal-actions">
-              <button
-                className="tax-cancel-btn"
-                onClick={() => setShowConfirm(false)}
-                disabled={saving}
-              >
-                Cancel
-              </button>
-
-              <button
-                className="tax-save-btn"
-                onClick={handleSave}
-                disabled={saving}
-              >
-                {saving ? "Saving..." : "Confirm"}
-              </button>
-            </div>
-          </div>
-        </div>
+        <SaveConfirm
+          warnings={findSaveWarnings(allRecords, form, category, recordId)}
+          financialYear={form.financialYear}
+          section={form.dataCategory || category}
+          saving={saving}
+          onCancel={() => setShowConfirm(false)}
+          onConfirm={handleSave}
+        />
       )}
     </div>
   );
@@ -2678,7 +2659,7 @@ function TaxReturnSummary() {
         },
       ];
 
-      const checks = definitions
+      const checks = (trHasAssessment(record) ? definitions : [])
         .filter(item =>
           !isTalentCorner ||
           hasStoredValue(item.itrValue) ||
@@ -5901,6 +5882,7 @@ function TalentCornerRecordsTable({ records, onEdit }) {
   const getNetRefund = record =>
     num(record.refundAmountBeforeInterest) + num(record.interest);
   const getDifferenceStatus = record => {
+    if (!trHasAssessment(record)) return "No assessment";
     const checks = [
       Math.round(num(record.totalAssessedIncome) - num(record.grossIncome)),
       Math.round(num(record.totalAssessedTaxPayable) - num(record.taxPayable)),
@@ -5909,6 +5891,7 @@ function TalentCornerRecordsTable({ records, onEdit }) {
     return checks.every(value => value === 0) ? "Matched" : "Differs";
   };
   const formatDifference = value => {
+    if (value === null) return "—";
     const rounded = Math.round(num(value));
     if (!rounded) return "—";
     return `${rounded > 0 ? "▲ +" : "▼ −"}${money(Math.abs(rounded))}`;
@@ -5993,9 +5976,10 @@ function TalentCornerRecordsTable({ records, onEdit }) {
                     const isExpanded = expandedRecords.has(recordKey);
                     const status = getDifferenceStatus(record);
                     const netRefund = getNetRefund(record);
-                    const incomeDifference = num(record.totalAssessedIncome) - num(record.grossIncome);
-                    const taxDifference = num(record.totalAssessedTaxPayable) - num(record.taxPayable);
-                    const refundDifference = num(record.refundAmountBeforeInterest) - num(record.refundDue);
+                    const assessed = trHasAssessment(record);
+                    const incomeDifference = assessed ? num(record.totalAssessedIncome) - num(record.grossIncome) : null;
+                    const taxDifference = assessed ? num(record.totalAssessedTaxPayable) - num(record.taxPayable) : null;
+                    const refundDifference = assessed ? num(record.refundAmountBeforeInterest) - num(record.refundDue) : null;
                     return (
                       <React.Fragment key={recordKey}>
                         <tr>

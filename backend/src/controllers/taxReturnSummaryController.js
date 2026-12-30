@@ -108,6 +108,40 @@ const getField = (body, snakeCase, camelCase) => {
 
 
 // ------------------------------
+// INPUT VALIDATION
+// ------------------------------
+
+// [label, snake_case, camelCase, may be negative]
+const AMOUNT_FIELDS = [
+  ["Gross income", "gross_income", "grossIncome", true],
+  ["Tax payable", "tax_payable", "taxPayable", false],
+  ["TDS claim", "tds_claim", "tdsClaim", false],
+  ["Total assessed income", "income_assessment", "incomeAssessment", true],
+  ["Assessed tax payable", "income_tax", "incomeTax", false],
+  ["TDS credit", "tds_credit", "tdsCredit", false],
+  ["Refund before interest", "refund_amount", "refundAmount", true],
+  ["Interest", "interest", "interest", true],
+];
+
+const validationError = (body) => {
+  for (const [label, snake, camel, allowNegative] of AMOUNT_FIELDS) {
+    const value = getField(body, snake, camel);
+    if (value === undefined || value === null || String(value).trim() === "") continue;
+    const number = Number(value);
+    if (!Number.isFinite(number)) return `${label} must be a number.`;
+    if (number < 0 && !allowNegative) return `${label} cannot be negative.`;
+  }
+
+  const pan = nullableText(body.pan);
+  if (pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan.toUpperCase())) {
+    return "PAN format is invalid. It should look like ABCDE1234F, or leave it blank.";
+  }
+
+  return null;
+};
+
+
+// ------------------------------
 // DATABASE PAYLOAD
 // ------------------------------
 
@@ -351,6 +385,11 @@ const saveTaxReturnSummary = async (req, res) => {
         message:
           "Financial Year and Assessment Year are required.",
       });
+    }
+
+    const invalid = validationError(body);
+    if (invalid) {
+      return res.status(400).json({ success: false, message: invalid });
     }
 
     const payload = createDatabasePayload(body);
