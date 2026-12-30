@@ -810,12 +810,12 @@ const {
           "Refund before Interest",
           inr(rec.expectedRefund),
           inr(a.refundBeforeInterest),
-          diff(a.refundBeforeInterest, rec.expectedRefund),
+          "-",
         ],
       },
       { cells: ["Interest", "-", inr(a.interest), inr(a.interest)] },
       {
-        cells: ["Net Refund", inr(rec.expectedRefund), inr(a.netRefund), diff(a.netRefund, rec.expectedRefund)],
+        cells: ["Net Refund", inr(rec.expectedRefund), inr(a.netRefund), diff(rec.expectedRefund, a.netRefund)],
         bold: true,
         fill: C.greyBg,
         topRule: true,
@@ -837,7 +837,7 @@ const {
       sentence += `${sentence ? " and added" : "The Income Tax Department added"} interest of Rs. ${grouped(a.interest)} to the refund`;
     }
     if (sentence) sentence += ".";
-    return `Difference = Assessed minus Filed. ${sentence} A dash means no interest figure applies to the filed return.`
+    return `Difference = Assessed minus Filed; for Net Refund it is Filed minus Assessed. ${sentence} A dash means no interest figure applies to the filed return.`
       .replace(/\s+/g, " ");
   };
 

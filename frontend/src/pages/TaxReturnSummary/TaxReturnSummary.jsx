@@ -2539,6 +2539,9 @@ function TaxReturnSummary() {
               money(netRefundAmount)
             )}
           </div>
+          <p className="trs-note">
+            Net Refund Amount = Refund Amount Before Interest + Interest.
+          </p>
         </section>
 
         <section className="tax-section">
@@ -2550,16 +2553,19 @@ function TaxReturnSummary() {
             <div className="tax-difference-card">
               <span>Difference in Income</span>
               <strong>{hasAssessment ? money(differenceIncome) : "No assessment"}</strong>
+              <small style={{ display: "block", marginTop: 4, opacity: 0.7 }}>Assessed Income − Gross Income</small>
             </div>
 
             <div className="tax-difference-card">
               <span>Difference in Income Tax</span>
               <strong>{hasAssessment ? money(differenceIncomeTax) : "No assessment"}</strong>
+              <small style={{ display: "block", marginTop: 4, opacity: 0.7 }}>Assessed Tax Payable − Tax Payable</small>
             </div>
 
             <div className="tax-difference-card">
               <span>Difference in Return (Expected − Assessment Net Refund)</span>
               <strong>{hasAssessment ? money(differenceReturn) : "No assessment"}</strong>
+              <small style={{ display: "block", marginTop: 4, opacity: 0.7 }}>Expected Refund − Net Refund Amount</small>
             </div>
           </div>
         </section>
@@ -2667,11 +2673,13 @@ function TaxReturnSummary() {
           (item.label === "Expected Refund / (Tax Payable)" && item.hasAssessmentInterest)
         )
         .map(item => {
-          const difference = item.assessment - item.itr;
+          const gap = item.assessment - item.itr;
+          // Refund follows the Add/Edit form: expected - (assessed + interest).
+          const difference = item.label === "Expected Refund / (Tax Payable)" ? -gap : gap;
           return {
             ...item,
             difference,
-            status: getFinancialStatus(difference),
+            status: getFinancialStatus(gap),
           };
         });
 
@@ -2851,7 +2859,7 @@ function TaxReturnSummary() {
                 <p>ITR vs Assessment comparison</p>
               </div>
               <div className="trs-tc-recon-legend">
-                <div>Difference = Assessment − ITR</div>
+                <div>Difference = Assessment − ITR; refund: Expected − Assessed with interest</div>
                 <div>▲ assessed higher &nbsp; ▼ assessed lower &nbsp; ● matched</div>
               </div>
             </div>
@@ -5077,7 +5085,7 @@ function DoshiReconciliation({ rows }) {
                 </span>
               </div>
               <div className="trs-dr-legend">
-                <div>Difference = Assessment − ITR</div>
+                <div>Difference = Assessment − ITR; refund: Expected − Assessed with interest</div>
                 <div>▲ assessed higher &nbsp; ▼ assessed lower &nbsp; ● matched</div>
               </div>
             </div>
@@ -5186,7 +5194,7 @@ function DoshiReconciliation({ rows }) {
                 </p>
               </div>
               <div className="trs-dr-legend">
-                <div>Difference = Assessment − ITR</div>
+                <div>Difference = Assessment − ITR; refund: Expected − Assessed with interest</div>
                 <div>▲ assessed higher &nbsp; ▼ assessed lower &nbsp; ● matched</div>
               </div>
             </div>
@@ -5886,7 +5894,7 @@ function TalentCornerRecordsTable({ records, onEdit }) {
     const checks = [
       Math.round(num(record.totalAssessedIncome) - num(record.grossIncome)),
       Math.round(num(record.totalAssessedTaxPayable) - num(record.taxPayable)),
-      Math.round(num(record.refundAmountBeforeInterest) - num(record.refundDue)),
+      Math.round(num(record.refundDue) - getNetRefund(record)),
     ];
     return checks.every(value => value === 0) ? "Matched" : "Differs";
   };
@@ -5979,7 +5987,7 @@ function TalentCornerRecordsTable({ records, onEdit }) {
                     const assessed = trHasAssessment(record);
                     const incomeDifference = assessed ? num(record.totalAssessedIncome) - num(record.grossIncome) : null;
                     const taxDifference = assessed ? num(record.totalAssessedTaxPayable) - num(record.taxPayable) : null;
-                    const refundDifference = assessed ? num(record.refundAmountBeforeInterest) - num(record.refundDue) : null;
+                    const refundDifference = assessed ? num(record.refundDue) - netRefund : null;
                     return (
                       <React.Fragment key={recordKey}>
                         <tr>
@@ -6001,7 +6009,7 @@ function TalentCornerRecordsTable({ records, onEdit }) {
                                   <div className="trs-tc-detail-line"><span>Particular</span><b>ITR</b><b>Assessed</b></div>
                                   <div className="trs-tc-detail-line"><span>Gross Income</span><b>{money(record.grossIncome)}</b><b>{money(record.totalAssessedIncome)}</b><span className={`trs-tc-detail-diff ${incomeDifference > 0 ? "higher" : incomeDifference < 0 ? "lower" : ""}`}>{formatDifference(incomeDifference)}</span></div>
                                   <div className="trs-tc-detail-line"><span>Tax Payable</span><b>{money(record.taxPayable)}</b><b>{money(record.totalAssessedTaxPayable)}</b><span className={`trs-tc-detail-diff ${taxDifference > 0 ? "higher" : taxDifference < 0 ? "lower" : ""}`}>{formatDifference(taxDifference)}</span></div>
-                                  <div className="trs-tc-detail-line"><span>Refund (before interest)</span><b>{money(record.refundDue)}</b><b>{money(record.refundAmountBeforeInterest)}</b><span className={`trs-tc-detail-diff ${refundDifference > 0 ? "higher" : refundDifference < 0 ? "lower" : ""}`}>{formatDifference(refundDifference)}</span></div>
+                                  <div className="trs-tc-detail-line"><span>Refund (with interest)</span><b>{money(record.refundDue)}</b><b>{money(netRefund)}</b><span className={`trs-tc-detail-diff ${refundDifference < 0 ? "higher" : refundDifference > 0 ? "lower" : ""}`}>{formatDifference(refundDifference)}</span></div>
                                 </section>
                                 <section>
                                   <h4>Refund Build-up</h4>
