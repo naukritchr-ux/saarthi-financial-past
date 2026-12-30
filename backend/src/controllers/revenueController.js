@@ -87,13 +87,6 @@ function createInitialRowData(rows, financialYears = []) {
   return result;
 }
 
-// Years that cannot be changed until they are unlocked.
-function lockedYearsOf(rows) {
-  return sortFinancialYears(
-    (rows || []).filter((row) => row.is_locked !== false).map((row) => row.financial_year)
-  );
-}
-
 function createYearValues(financialYears = []) {
   const result = {};
 
@@ -398,7 +391,6 @@ async function getRevenueData(req, res) {
       exists: rows.length > 0,
       years: financialYears,
       data: convertDatabaseRowsToFrontend(rows, financialYears),
-      lockedYears: lockedYearsOf(rows),
       count: rows.length,
     });
   } catch (error) {
@@ -459,27 +451,39 @@ async function saveRevenueData(req, res) {
     const breakdown = incomingData.netIncomeBreakdown || {};
     const incomingTds = incomingData.tds || {};
 
-    // Only unlocked years are written. Locked years are never touched.
-    const { data: existingRows, error: existingError } = await supabase
+    // Read existing records to determine insert versus update.
+    const {
+      data: existingRows,
+      error: existingError,
+    } = await supabase
       .from(TABLE_NAME)
-      .select("id, financial_year, is_locked");
+      .select("id, financial_year");
 
     if (existingError) {
       console.error("READ EXISTING REVENUE ERROR:", existingError);
 
       return res.status(500).json({
         success: false,
-        message:
-          "Unable to read existing Revenue records. Check that backend/sql/001_safe_revenue_records.sql has been run.",
+        message: "Unable to read existing Revenue records.",
         error: existingError.message,
+        code: existingError.code,
+        details: existingError.details,
+        hint: existingError.hint,
       });
     }
 
-    const financialYears = sortFinancialYears(
-      (existingRows || []).filter((row) => row.is_locked === false).map((row) => row.financial_year)
-    );
+    const existingByYear = new Map();
 
-    // Validate every unlocked year before writing anything, so that an empty or
+    (existingRows || []).forEach((row) => {
+      if (!existingByYear.has(row.financial_year)) {
+        existingByYear.set(row.financial_year, row);
+      }
+    });
+
+    // Save only years that already exist in the revenue table.
+    const financialYears = sortFinancialYears((existingRows || []).map((row) => row.financial_year));
+
+    // Validate every year before writing anything, so that an empty or
     // partial request can never overwrite stored figures with zero.
     const invalid = findInvalidAmounts(incomingData, financialYears);
     if (financialYears.length === 0 || invalid.length > 0) {
@@ -487,11 +491,9 @@ async function saveRevenueData(req, res) {
         success: false,
         message: invalid.length
           ? `Nothing was saved. Missing or invalid amount: ${invalid[0]}.`
-          : "Nothing was saved. No year is unlocked. Press Edit first.",
+          : "Nothing was saved. There are no financial years to update.",
       });
     }
-    const rowsToSave = [];
-
     for (const year of financialYears) {
       const calculated = calculateNetIncomeForYear(
         year,
@@ -524,6 +526,8 @@ async function saveRevenueData(req, res) {
       const netAmount = roundToTwo(
         tds + director + keyExpenses + leadGeneration
       );
+
+      const now = new Date().toISOString();
 
       const rowData = {
         financial_year: year,
@@ -595,24 +599,50 @@ async function saveRevenueData(req, res) {
         key_expenses: keyExpenses,
         lead_generation: leadGeneration,
         net_amount: netAmount,
+
+        updated_at: now,
       };
 
-      rowsToSave.push(rowData);
-    }
+      const existingRow = existingByYear.get(year);
 
-    // One database call, one transaction.
-    const { error: saveError } = await supabase.rpc("save_revenue_rows", {
-      p_rows: rowsToSave,
-    });
+      let saveResult;
 
-    if (saveError) {
-      console.error("SUPABASE REVENUE SAVE ERROR:", saveError);
+      if (existingRow) {
+        saveResult = await supabase
+          .from(TABLE_NAME)
+          .update(rowData)
+          .eq("id", existingRow.id)
+          .select("*")
+          .single();
+      } else {
+        saveResult = await supabase
+          .from(TABLE_NAME)
+          .insert({
+            ...rowData,
+            created_at: now,
+          })
+          .select("*")
+          .single();
+      }
 
-      return res.status(500).json({
-        success: false,
-        message: saveError.message || "Nothing was saved.",
-        code: saveError.code,
-      });
+      if (saveResult.error) {
+        console.error("SUPABASE REVENUE SAVE ERROR:", {
+          financialYear: year,
+          message: saveResult.error.message,
+          code: saveResult.error.code,
+          details: saveResult.error.details,
+          hint: saveResult.error.hint,
+        });
+
+        return res.status(500).json({
+          success: false,
+          message: `Unable to save Revenue data for ${year}.`,
+          error: saveResult.error.message,
+          code: saveResult.error.code,
+          details: saveResult.error.details,
+          hint: saveResult.error.hint,
+        });
+      }
     }
 
     // Read back saved records.
@@ -644,7 +674,6 @@ async function saveRevenueData(req, res) {
       message: "Revenue data saved successfully.",
       years: sortFinancialYears(rows.map((row) => row.financial_year)),
       data: convertDatabaseRowsToFrontend(rows, sortFinancialYears(rows.map((row) => row.financial_year))),
-      lockedYears: lockedYearsOf(rows),
       count: rows.length,
     });
   } catch (error) {
@@ -750,57 +779,11 @@ async function addFinancialYear(req, res) {
       message: `${year} added successfully.`,
       years,
       data: convertDatabaseRowsToFrontend(allRows || [], years),
-      lockedYears: lockedYearsOf(allRows),
       record: data,
     });
   } catch (error) {
     console.error("ADD FINANCIAL YEAR ERROR:", error);
     return res.status(error.status || 500).json({ success: false, message: error.message || "Unable to add financial year." });
-  }
-}
-
-/* =========================================================
-   UNLOCK YEARS FOR EDITING
-   POST /api/revenue/unlock  { years: ["FY 2025-2026"] }
-========================================================= */
-async function unlockYears(req, res) {
-  try {
-    if (!supabase) {
-      return res.status(500).json({ success: false, message: "Supabase configuration is missing." });
-    }
-
-    const years = Array.isArray(req.body?.years) ? req.body.years.map(String) : [];
-    if (years.length === 0) {
-      return res.status(400).json({ success: false, message: "Choose a financial year to edit." });
-    }
-
-    const { error } = await supabase
-      .from(TABLE_NAME).update({ is_locked: false }).in("financial_year", years);
-    if (error) throw error;
-
-    const { data: rows, error: readError } = await supabase
-      .from(TABLE_NAME).select("financial_year, is_locked");
-    if (readError) throw readError;
-
-    return res.status(200).json({ success: true, lockedYears: lockedYearsOf(rows) });
-  } catch (error) {
-    console.error("UNLOCK REVENUE ERROR:", error);
-    return res.status(500).json({ success: false, message: error.message || "Unable to unlock." });
-  }
-}
-
-// DELETE /api/revenue/years/:year  (only an unlocked year)
-async function deleteFinancialYear(req, res) {
-  try {
-    if (!supabase) return res.status(500).json({ success: false, message: "Supabase configuration is missing." });
-    const { data, error } = await supabase.from(TABLE_NAME).delete()
-      .eq("financial_year", req.params.year).eq("is_locked", false).select("id");
-    if (error) throw error;
-    if (!data?.length) return res.status(409).json({ success: false, message: "Press Edit on this year before deleting it." });
-    return res.status(200).json({ success: true });
-  } catch (error) {
-    console.error("DELETE FINANCIAL YEAR ERROR:", error);
-    return res.status(500).json({ success: false, message: error.message || "Unable to delete the year." });
   }
 }
 
@@ -812,6 +795,4 @@ module.exports = {
   getRevenueData,
   saveRevenueData,
   addFinancialYear,
-  unlockYears,
-  deleteFinancialYear,
 };

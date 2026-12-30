@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SaveConfirm from "./SaveConfirm";
+import { countedReturns } from "./countedReturns";
+import RefundCheck from "./RefundCheck";
 import { findSaveWarnings } from "./duplicateCheck";
 import { createPortal } from "react-dom";
 import "./TaxReturnSummary.css";
@@ -1127,7 +1129,7 @@ function TaxReturnSummary() {
   };
 
   const totals = useMemo(() => {
-    return records.reduce(
+    return countedReturns(records).reduce(
       (acc, record) => {
         acc.gross += num(record.grossIncome);
         acc.tax += num(record.taxPayable);
@@ -1210,7 +1212,7 @@ function TaxReturnSummary() {
       category === "Doshi Family" ? "Unique members" : "Unique companies";
 
     const sum = field =>
-      dashboardRecords.reduce(
+      countedReturns(dashboardRecords).reduce(
         (total, record) => total + num(record[field]),
         0
       );
@@ -1222,7 +1224,7 @@ function TaxReturnSummary() {
 
     // TDS reconciliation is derived from the ITR TDS claim
     // and assessment TDS credit values. Status uses the exact signed difference.
-    const tdsReconciliation = dashboardRecords.reduce(
+    const tdsReconciliation = countedReturns(dashboardRecords).reduce(
       (summary, record) => {
         const claimed = num(record.tdsClaim);
         const credited = num(record.tdsCredit);
@@ -1266,7 +1268,7 @@ function TaxReturnSummary() {
     const totalInterest = sum("interest");
     const netRefundTotal = totalRefundBeforeInterest + totalInterest;
 
-    const processedRefund = dashboardRecords.reduce(
+    const processedRefund = countedReturns(dashboardRecords).reduce(
       (total, record) => {
         const status = String(
           record.refundProcess || ""
@@ -1280,7 +1282,7 @@ function TaxReturnSummary() {
       0
     );
 
-    const pendingRefund = dashboardRecords.reduce(
+    const pendingRefund = countedReturns(dashboardRecords).reduce(
       (total, record) => {
         const status = String(
           record.refundProcess || "pending"
@@ -1392,9 +1394,9 @@ function TaxReturnSummary() {
       const rows = records.filter(record => String(record.financialYear || "").trim() === financialYear);
       return {
         year: financialYear,
-        income: rows.reduce((total, record) => total + num(record.grossIncome), 0),
-        tax: rows.reduce((total, record) => total + num(record.taxPayable), 0),
-        tds: rows.reduce((total, record) => total + num(record.tdsClaim), 0),
+        income: countedReturns(rows).reduce((total, record) => total + num(record.grossIncome), 0),
+        tax: countedReturns(rows).reduce((total, record) => total + num(record.taxPayable), 0),
+        tds: countedReturns(rows).reduce((total, record) => total + num(record.tdsClaim), 0),
         count: rows.length,
       };
     });
@@ -2542,6 +2544,7 @@ function TaxReturnSummary() {
           <p className="trs-note">
             Net Refund Amount = Refund Amount Before Interest + Interest.
           </p>
+          <RefundCheck form={form} />
         </section>
 
         <section className="tax-section">
@@ -2961,22 +2964,22 @@ function TaxReturnSummary() {
       return {
         ...year,
         count: list.length,
-        income: list.reduce(
+        income: countedReturns(list).reduce(
           (total, record) =>
             total + num(record.grossIncome),
           0
         ),
-        tax: list.reduce(
+        tax: countedReturns(list).reduce(
           (total, record) =>
             total + num(record.taxPayable),
           0
         ),
-        tds: list.reduce(
+        tds: countedReturns(list).reduce(
           (total, record) =>
             total + num(record.tdsClaim),
           0
         ),
-        refund: list.reduce(
+        refund: countedReturns(list).reduce(
           (total, record) =>
             total + num(record.refundDue),
           0
@@ -3571,7 +3574,8 @@ function TaxReturnSummary() {
       return matchesFY && matchesStatus && matchesType;
     });
 
-    const reportTotals = reportRecords.reduce(
+    const countedSet = new Set(countedReturns(records));
+    const reportTotals = reportRecords.filter(record => countedSet.has(record)).reduce(
       (acc, record) => {
         acc.gross += num(record.grossIncome);
         acc.tax += num(record.taxPayable);
@@ -5602,7 +5606,7 @@ function RecordsTable({
     return <TalentCornerRecordsTable records={sortedRecords} onEdit={onEdit} />;
   }
 
-  const totals = sortedRecords.reduce(
+  const totals = countedReturns(sortedRecords).reduce(
     (sum, record) => {
       const itrRefund = num(record.refundDue);
       const assessmentRefund = num(record.refundAmountBeforeInterest);
