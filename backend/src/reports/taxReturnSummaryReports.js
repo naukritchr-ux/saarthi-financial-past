@@ -39,6 +39,23 @@ const escapeHtml = (value) => {
 };
 
 // A taxpayer is identified by PAN when available, otherwise by exact name.
+// One counted return per taxpayer per year: revised replaces original,
+// then the latest filing date wins.
+const countedRows = (rows) => {
+  const key = (r) =>
+    `${r.pan && r.pan !== "-" ? r.pan.trim().toUpperCase() : String(r.name || "").trim().toLowerCase().replace(/\s+/g, " ")}|${r.fy}`;
+  const revised = (r) => r.revised || /revis/i.test(String(r.filingStatus || ""));
+  const time = (r) => new Date(r.filingDate || 0).getTime() || 0;
+  const best = new Map();
+  rows.forEach((r) => {
+    const current = best.get(key(r));
+    if (!current || (revised(r) && !revised(current)) || (revised(r) === revised(current) && time(r) >= time(current))) {
+      best.set(key(r), r);
+    }
+  });
+  return rows.filter((r) => best.get(key(r)) === r);
+};
+
 const taxpayerKey = (record) =>
   String(record.pan || "").trim().toUpperCase() ||
   `name:${String(record.name || "")
@@ -837,7 +854,7 @@ const {
       sentence += `${sentence ? " and added" : "The Income Tax Department added"} interest of Rs. ${grouped(a.interest)} to the refund`;
     }
     if (sentence) sentence += ".";
-    return `Difference = Assessed minus Filed; for Net Refund it is Filed minus Assessed. ${sentence} A dash means no interest figure applies to the filed return.`
+    return `Difference = Assessed minus Filed; for Net Refund it is Filed minus Assessed. ${sentence} A dash means the line is not compared.`
       .replace(/\s+/g, " ");
   };
 
@@ -854,7 +871,7 @@ const {
     const first = records[0];
     const last = records[records.length - 1];
 
-    const totals = records.reduce(
+    const totals = countedRows(records).reduce(
       (t, r) => ({
         income: t.income + r.grossIncome,
         tax: t.tax + r.taxPayable,
@@ -990,11 +1007,11 @@ const {
               "Total",
               "",
               "",
-              inr(assessedRecords.reduce((t, r) => t + r.assessed.income, 0)),
-              inr(assessedRecords.reduce((t, r) => t + r.assessed.tax, 0)),
-              inr(assessedRecords.reduce((t, r) => t + r.assessed.tdsCredit, 0)),
-              inr(assessedRecords.reduce((t, r) => t + r.assessed.interest, 0)),
-              inr(assessedRecords.reduce((t, r) => t + r.assessed.netRefund, 0)),
+              inr(countedRows(assessedRecords).reduce((t, r) => t + r.assessed.income, 0)),
+              inr(countedRows(assessedRecords).reduce((t, r) => t + r.assessed.tax, 0)),
+              inr(countedRows(assessedRecords).reduce((t, r) => t + r.assessed.tdsCredit, 0)),
+              inr(countedRows(assessedRecords).reduce((t, r) => t + r.assessed.interest, 0)),
+              inr(countedRows(assessedRecords).reduce((t, r) => t + r.assessed.netRefund, 0)),
             ],
             bold: true,
             topRule: true,
@@ -1026,7 +1043,7 @@ const {
 
       // One single table: totals of ITR filed vs totals assessed, taken over
       // the same years (those that have an Income Tax Department intimation).
-      const sumOf = (pickFn) => assessedRecords.reduce((t, r) => t + pickFn(r), 0);
+      const sumOf = (pickFn) => countedRows(assessedRecords).reduce((t, r) => t + pickFn(r), 0);
       const totalsRec = {
         grossIncome: sumOf((r) => r.grossIncome),
         taxPayable: sumOf((r) => r.taxPayable),
@@ -1248,8 +1265,8 @@ const {
 
   const isRevisedStatus = (status) => /revis/i.test(String(status || ""));
 
-  const readFamilyRows = (rawRecords) =>
-    rawRecords
+  const readFamilyRows = (rawRecords) => {
+    const sorted = rawRecords
       .map((raw) => ({
         ...readRecord(raw),
         key: taxpayerKey(raw),
@@ -1262,9 +1279,12 @@ const {
           Number(a.revised) - Number(b.revised) ||
           String(a.acknowledgementNumber || "").localeCompare(String(b.acknowledgementNumber || ""))
       );
+    const counted = new Set(countedRows(sorted));
+    return sorted.map((r) => (counted.has(r) ? r : { ...r, filingStatus: "Replaced" }));
+  };
 
   const familyTotals = (rows) =>
-    rows.reduce(
+    countedRows(rows).reduce(
       (t, r) => ({
         gross: t.gross + r.grossIncome,
         tax: t.tax + r.taxPayable,
@@ -1490,7 +1510,7 @@ const {
     if (!assessed.length) {
       drawNote(doc, `Assessment details are not recorded for any of the ${rows.length} returns.`);
     } else {
-      const sum = (fn) => assessed.reduce((t, r) => t + fn(r), 0);
+      const sum = (fn) => countedRows(assessed).reduce((t, r) => t + fn(r), 0);
       drawTable(doc, {
         columns: [
           { w: 0.09 }, { w: 0.11, align: "right" }, { w: 0.14, align: "right" },
