@@ -7,7 +7,7 @@ import "./Expenses.css";
 
 const CATEGORIES = ["Salary", "Rent", "Electricity"];
 const COLORS = ["#12263f", "#c9a227", "#2f7d5b", "#8fa3bf"];
-const EMPTY = { financial_year: "", category: "Salary", employee_name: "", position: "", location: "", reference: "", amount: "", note: "" };
+const EMPTY = { financial_year: "", category: "Salary", employee_name: "", position: "", location: "", amount: "", note: "" };
 const ICONS = { Salary: MdPayments, Rent: MdHomeWork, Electricity: MdBolt };
 const AMOUNT_LABEL = { Salary: "Annual salary", Rent: "Annual rent", Electricity: "Annual bill amount" };
 const toForm = (r) => Object.fromEntries(Object.keys(EMPTY).map((k) => [k, String(r[k] ?? "")]));
@@ -20,8 +20,8 @@ const NEW = "__new__";
 const clean = (v) => String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
 const TABLES = {
   Salary: { title: "Salary by employee", key: "employee_name", label: "Employee", extra: "position", extraLabel: "Position" },
-  Rent: { title: "Rent by office", key: "location", label: "Office / location", extra: "reference", extraLabel: "Landlord" },
-  Electricity: { title: "Electricity bills by office", key: "location", label: "Office / location" },
+  Rent: { title: "Rent by entity", key: "location", label: "Entity name" },
+  Electricity: { title: "Electricity bills by entity", key: "location", label: "Entity name" },
 };
 
 // Dropdown of saved values, with "+ Add new" switching to a text box.
@@ -54,7 +54,6 @@ async function api(url, options) {
 
 function Expenses() {
   const [rows, setRows] = useState([]);
-  const [revenueSalary, setRevenueSalary] = useState({});
   const [form, setForm] = useState(EMPTY);
   const [editId, setEditId] = useState(null);
   const [message, setMessage] = useState("");
@@ -69,24 +68,10 @@ function Expenses() {
 
   useEffect(() => {
     load();
-    // Salary already entered in Revenue, used only for the comparison warning.
-    api("/api/revenue")
-      .then((r) => {
-        const totals = {};
-        Object.values(r.data?.salary || {}).forEach((row) =>
-          Object.entries(row).forEach(([year, v]) => { totals[year] = (totals[year] || 0) + (Number(v) || 0); })
-        );
-        setRevenueSalary(totals);
-      })
-      .catch(() => {});
   }, []);
 
   const years = [...new Set(rows.map((r) => r.financial_year))].sort();
-  const sum = (year, category) =>
-    rows.filter((r) => r.financial_year === year && (!category || r.category === category))
-      .reduce((total, r) => total + Number(r.amount), 0);
   const latest = years[years.length - 1];
-  const mismatches = years.filter((y) => sum(y, "Salary") && revenueSalary[y] && Math.abs(sum(y, "Salary") - revenueSalary[y]) > 1);
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
   const salaryRows = rows.filter((r) => r.category === "Salary");
@@ -101,13 +86,6 @@ function Expenses() {
     setForm((f) => ({ ...f, employee_name: name, position: known ? known.position : f.position }));
   };
   const setValue = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
-  // Picking a known office for rent also fills in its current landlord.
-  const pickLocation = (location) => {
-    const known = form.category === "Rent" && rowsFor("Rent").find((r) => clean(r.location) === clean(location));
-    setForm((f) => ({ ...f, location, reference: known ? known.reference : f.reference }));
-    if (known) setFormKey((k) => k + 1);
-  };
-
   const edit = (r) => {
     setFormKey((k) => k + 1);
     setEditId(r.id);
@@ -124,7 +102,7 @@ function Expenses() {
   // Filters affect the cards, chart, tables and CSV. Forms and warnings use all rows.
   const query = clean(search);
   const matches = (r) =>
-    !query || [r.employee_name, r.position, r.location, r.reference, r.note].some((v) => clean(v).includes(query));
+    !query || [r.employee_name, r.position, r.location, r.note].some((v) => clean(v).includes(query));
   const filtered = rows.filter((r) =>
     (!yearFilter || r.financial_year === yearFilter) && (!categoryFilter || r.category === categoryFilter) && matches(r)
   );
@@ -209,7 +187,7 @@ function Expenses() {
   function exportCsv() {
     // A leading quote stops spreadsheet programs from running a note as a formula.
     const cell = (v) => `"${String(v ?? "").replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`;
-    const text = [["Financial year", "Category", "Employee", "Position", "Location", "Landlord", "Amount", "Note"], ...filtered.map((r) => [r.financial_year, r.category, r.employee_name, r.position, r.location, r.reference, r.amount, r.note])]
+    const text = [["Financial year", "Category", "Employee", "Position", "Entity name", "Amount", "Note"], ...filtered.map((r) => [r.financial_year, r.category, r.employee_name, r.position, r.location, r.amount, r.note])]
       .map((line) => line.map(cell).join(",")).join("\r\n");
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob(["\ufeff" + text], { type: "text/csv" }));
@@ -240,11 +218,6 @@ function Expenses() {
 
       <div className="rvd-screen">
       {!open && message && <p role="status">{message}</p>}
-      {mismatches.map((y) => (
-        <p key={y} role="alert" style={{ color: "#a23b32" }}>
-          ⚠ {y}: salary here is {money(sum(y, "Salary"))}, but Revenue shows {money(revenueSalary[y])}.
-        </p>
-      ))}
 
       <div className="exp-filters">
         <label>Financial year
@@ -260,7 +233,7 @@ function Expenses() {
           </select>
         </label>
         <label className="exp-search">Search
-          <input type="search" placeholder="Employee, position, office, landlord or note" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input type="search" placeholder="Employee, position, entity or note" value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
         {isFiltered && <button type="button" className="rvd-btn exp-secondary" onClick={clearFilters}>Clear filters</button>}
       </div>
@@ -328,6 +301,8 @@ function Expenses() {
       {Object.entries(TABLES).filter(([category]) => shownCategories.includes(category)).map(([category, t]) => {
         const keys = new Set(filtered.filter((r) => r.category === category).map((r) => clean(r[t.key])));
         const list = rowsFor(category).filter((r) => (yearFilter || search ? keys.has(clean(r[t.key])) : true));
+        // Only the years that have an entry in this table.
+        const cols = columns.filter((y) => filtered.some((r) => r.category === category && r.financial_year === y));
         return (
           <article className="rvd-card" key={category}>
             <div className="rvd-card-head">
@@ -338,14 +313,14 @@ function Expenses() {
             </div>
             <div className="rvd-table-wrap" style={{ overflowX: "auto" }}>
               <table className="rvd-table">
-                <thead><tr><th>{t.label}</th>{t.extra && <th>{t.extraLabel}</th>}{columns.map((y) => <th className="r" key={y}>{y}</th>)}</tr></thead>
+                <thead><tr><th>{t.label}</th>{t.extra && <th>{t.extraLabel}</th>}{cols.map((y) => <th className="r" key={y}>{y}</th>)}</tr></thead>
                 <tbody>
-                  {!list.length && <tr><td colSpan={columns.length + (t.extra ? 2 : 1)}>{isFiltered ? "No entries match these filters." : "No entries yet."}</td></tr>}
+                  {!list.length && <tr><td colSpan={cols.length + (t.extra ? 2 : 1)}>{isFiltered ? "No entries match these filters." : "No entries yet."}</td></tr>}
                   {list.map((row) => (
                     <tr key={clean(row[t.key])}>
                       <td>{row[t.key]}</td>
                       {t.extra && <td>{row[t.extra] || "—"}</td>}
-                      {columns.map((y) => {
+                      {cols.map((y) => {
                         const entry = rows.find((r) => r.category === category && r.financial_year === y && clean(r[t.key]) === clean(row[t.key]));
                         return (
                           <td className="r" key={y}>
@@ -359,7 +334,7 @@ function Expenses() {
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr><td className="strong">Total</td>{t.extra && <td />}{columns.map((y) => <td className="r strong" key={y}>{money(total(filtered, category, y))}</td>)}</tr>
+                  <tr><td className="strong">Total</td>{t.extra && <td />}{cols.map((y) => <td className="r strong" key={y}>{money(total(filtered, category, y))}</td>)}</tr>
                 </tfoot>
               </table>
             </div>
@@ -386,10 +361,7 @@ function Expenses() {
           )}
           {(form.category === "Rent" || form.category === "Electricity") && (
             <>
-              <Pick key={`l${form.category}${formKey}`} label="Office / location" placeholder="New office or location" value={form.location} options={saved(form.category, "location")} onChange={pickLocation} />
-              {form.category === "Rent" && (
-                <Pick key={`r${formKey}`} label="Landlord name" placeholder="New landlord name" value={form.reference} options={saved("Rent", "reference")} onChange={setValue("reference")} />
-              )}
+              <Pick key={`l${form.category}${formKey}`} label="Entity name" placeholder="New entity name" value={form.location} options={saved(form.category, "location")} onChange={setValue("location")} />
             </>
           )}
           <input aria-label="Amount" type="number" min="0" placeholder={AMOUNT_LABEL[form.category]} value={form.amount} onChange={set("amount")} />

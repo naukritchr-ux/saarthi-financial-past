@@ -20,9 +20,8 @@ function read(body = {}) {
   const text = (v) => String(v || "").trim().slice(0, 100);
   const premises = body.category === "Rent" || body.category === "Electricity";
   const location = premises ? text(body.location) : "";
-  const reference = body.category === "Rent" ? text(body.reference) : "";
-  if (premises && !location) return { error: "Enter the office or location." };
-  return { row: { location, reference, employee_name, position, financial_year: year, category: body.category, amount, note: String(body.note || "").trim().slice(0, 200), updated_at: new Date().toISOString() } };
+  if (premises && !location) return { error: "Enter the entity name." };
+  return { row: { location, employee_name, position, financial_year: year, category: body.category, amount, note: String(body.note || "").trim().slice(0, 200), updated_at: new Date().toISOString() } };
 }
 
 const reply = (res, status, { data, error }) =>
