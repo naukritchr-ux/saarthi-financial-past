@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { MdBolt, MdHomeWork, MdPayments } from "react-icons/md";
 import "../Revenue/revenue.css";
 import "../Revenue/revenueDashboard.css";
 import "./Expenses.css";
@@ -7,6 +8,7 @@ import "./Expenses.css";
 const CATEGORIES = ["Salary", "Rent", "Electricity"];
 const COLORS = ["#12263f", "#c9a227", "#2f7d5b", "#8fa3bf"];
 const EMPTY = { financial_year: "", category: "Salary", employee_name: "", position: "", location: "", reference: "", amount: "", note: "" };
+const ICONS = { Salary: MdPayments, Rent: MdHomeWork, Electricity: MdBolt };
 const AMOUNT_LABEL = { Salary: "Annual salary", Rent: "Annual rent", Electricity: "Annual bill amount" };
 const toForm = (r) => Object.fromEntries(Object.keys(EMPTY).map((k) => [k, String(r[k] ?? "")]));
 // FY 2021-2022 up to the current financial year (April to March).
@@ -145,6 +147,11 @@ function Expenses() {
     return `${change >= 0 ? "Up" : "Down"} ${Math.abs(change).toFixed(1)}% from previous year`;
   };
 
+  const grandTotal = shownCategories.reduce((t, c) => t + total(filtered, c), 0);
+  const share = (c) => (grandTotal ? (total(filtered, c) / grandTotal) * 100 : 0);
+  const slices = shownCategories.map((c) => ({ name: c, value: total(filtered, c) })).filter((x) => x.value > 0);
+  const biggest = [...slices].sort((a, b) => b.value - a.value)[0];
+
   const changeCategory = (e) => {
     const category = e.target.value;
     setForm((f) => ({ ...EMPTY, category, financial_year: f.financial_year, amount: f.amount, note: f.note }));
@@ -259,17 +266,31 @@ function Expenses() {
       </div>
 
       <div className="rvd-kpi-grid exp-kpis">
-        {CATEGORIES.map((c) => (
-          <article className="rvd-kpi" key={c}>
-            <div className="rvd-kpi-head"><span>{c === "Electricity" ? "Electricity bill" : c} total</span></div>
-            <strong>{money(total(filtered, c))}</strong>
-            <small>{categoryFilter && categoryFilter !== c ? "Hidden by category filter" : cardNote(c)}</small>
-          </article>
-        ))}
+        {CATEGORIES.map((c, i) => {
+          const Icon = ICONS[c];
+          const hidden = categoryFilter && categoryFilter !== c;
+          return (
+            <article className="rvd-kpi exp-kpi" key={c} style={{ "--accent": COLORS[i] }}>
+              <span className="exp-icon" aria-hidden="true"><Icon /></span>
+              <div className="rvd-kpi-head"><span>{c === "Electricity" ? "Electricity bill" : c} total</span></div>
+              <strong>{money(total(filtered, c))}</strong>
+              <small>{hidden ? "Hidden by category filter" : cardNote(c)}</small>
+              <div className="exp-meter" aria-hidden="true"><i style={{ width: `${hidden ? 0 : share(c)}%` }} /></div>
+              <small>{hidden ? "\u00a0" : `${share(c).toFixed(1)}% of shown spending`}</small>
+            </article>
+          );
+        })}
       </div>
+
+      {biggest && !categoryFilter && (
+        <p className="exp-insight">
+          <b>{biggest.name}</b> is the largest cost: about <b>₹{Math.round((biggest.value / grandTotal) * 100)}</b> of every ₹100 shown.
+        </p>
+      )}
 
       {filtered.length > 0 && (
         <>
+          <div className="exp-charts">
           <article className="rvd-card">
             <h2>Expenses by category</h2>
             <div style={{ height: 300 }}>
@@ -280,11 +301,26 @@ function Expenses() {
                   <YAxis width={90} tickFormatter={money} />
                   <Tooltip formatter={money} />
                   <Legend />
-                  {shownCategories.map((c) => <Bar key={c} dataKey={c} stackId="a" fill={COLORS[CATEGORIES.indexOf(c)]} maxBarSize={48} />)}
+                  {shownCategories.map((c) => <Bar key={c} dataKey={c} fill={COLORS[CATEGORIES.indexOf(c)]} maxBarSize={48} />)}
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </article>
+          <article className="rvd-card">
+            <h2>Where the money goes</h2>
+            <div className="exp-donut">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={slices} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="88%" paddingAngle={2} isAnimationActive={false}>
+                    {slices.map((x) => <Cell key={x.name} fill={COLORS[CATEGORIES.indexOf(x.name)]} />)}
+                  </Pie>
+                  <Tooltip formatter={money} />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </article>
+          </div>
 
         </>
       )}
