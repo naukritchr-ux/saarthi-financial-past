@@ -12,6 +12,7 @@ import Reports from "../pages/Reports/Reports";
 import DownloadCenter from "../pages/DownloadCenter/DownloadCenter";
 import EnquirySheet from "../pages/EnquirySheet/EnquirySheet";
 import Revenue from "../pages/Revenue/revenue";
+import Expenses from "../pages/Expenses/Expenses";
 import TaxReturnSummary from "../pages/TaxReturnSummary/TaxReturnSummary";
 
 
@@ -91,6 +92,8 @@ function AppRoutes() {
 
         />
 
+
+        <Route path="/expenses" element={<Expenses />} />
 
         {/* Revenue */}
 

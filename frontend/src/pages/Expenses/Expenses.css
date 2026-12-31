@@ -1,0 +1,23 @@
+/* Page-specific additions; colours and type come from the Revenue theme. */
+.expenses-page .rvd-card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.expenses-page .rvd-card-head .rvd-sub { margin-bottom: 0; }
+
+.expenses-page .exp-cell { font: inherit; font-weight: 600; background: none; border: 1px solid transparent; border-radius: 6px; padding: 4px 8px; color: var(--rvd-navy, #12263f); cursor: pointer; }
+.expenses-page .exp-cell:hover, .expenses-page .exp-cell:focus-visible { border-color: #c9a227; background: #f7eed3; }
+
+.expenses-page .exp-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(18, 38, 63, 0.55); }
+.expenses-page .exp-dialog { width: min(440px, 100%); max-height: 90vh; overflow-y: auto; background: #fffdf7; border-radius: 14px; box-shadow: 0 20px 50px rgba(18, 38, 63, 0.3); }
+.expenses-page .exp-dialog header { background: #12263f; color: #fff; padding: 18px 22px; }
+.expenses-page .exp-dialog header h2 { margin: 0; color: #fff; font-size: 1.15rem; }
+.expenses-page .exp-body { display: grid; gap: 12px; padding: 20px 22px; }
+.expenses-page input, .expenses-page select { box-sizing: border-box; width: 100%; min-height: 40px; padding: 8px 12px; font: inherit; color: #12263f; background: #fff; border: 1px solid #eadfc4; border-radius: 8px; }
+.expenses-page input:focus, .expenses-page select:focus { outline: 2px solid #c9a227; outline-offset: 1px; }
+.expenses-page .exp-pick { display: flex; gap: 6px; }
+.expenses-page .exp-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.expenses-page .exp-secondary { background: #fff; color: #12263f; border: 1px solid #eadfc4; }
+
+.exp-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 16px; }
+.exp-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.exp-filters select, .exp-filters input { padding: 8px 10px; border: 1px solid #d8d2c2; border-radius: 8px; }
+.exp-filters .exp-search { flex: 1; min-width: 220px; }
+.expenses-page .exp-kpis { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }

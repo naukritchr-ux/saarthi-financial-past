@@ -49,7 +49,7 @@ function generatedDate() {
   });
 }
 
-function RevenueReport({ financialYears = [], year, onYearChange, values = {}, previous = null }) {
+function RevenueReport({ financialYears = [], year, onYearChange, values = {} }) {
   const v = (key) => toNumber(values[key]);
 
   /* ---------- business lines ---------- */
@@ -123,8 +123,6 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {}, p
   const netMargin = totalRevenueWithInterest > 0 ? (netIncome / totalRevenueWithInterest) * 100 : NaN;
 
   const range = financialYearRange(year);
-  const change = (now, before) =>
-    before > 0 ? `${now >= before ? "+" : ""}${percent(((now - before) / before) * 100)}` : "\u2014";
 
   const sheetRef = useRef(null);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -139,7 +137,7 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {}, p
     setDownloadError("");
 
     try {
-      const worker = html2pdf()
+      await html2pdf()
         .set({
           margin: 8, // mm
           filename: `Annual-Financial-Report-${year.replace(/\s+/g, "-")}.pdf`,
@@ -153,23 +151,8 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {}, p
           },
           jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
         })
-        .from(sheetRef.current);
-
-      // Place the whole form on exactly one A4 page, shrinking it if needed,
-      // so a row is never split and "Page 1 of 1" stays true.
-      await worker.toPdf();
-      const canvas = await worker.get("canvas");
-      const pdf = await worker.get("pdf");
-      const oldPages = pdf.internal.getNumberOfPages();
-      pdf.addPage();
-      for (let page = 0; page < oldPages; page += 1) pdf.deletePage(1);
-      const ratio = Math.min(194 / canvas.width, 281 / canvas.height);
-      const width = canvas.width * ratio;
-      pdf.addImage(
-        canvas.toDataURL("image/jpeg", 0.98), "JPEG",
-        (210 - width) / 2, 8, width, canvas.height * ratio
-      );
-      await worker.save();
+        .from(sheetRef.current)
+        .save();
     } catch (error) {
       console.error("Failed to create the Annual Financial Report PDF:", error);
       setDownloadError("The PDF could not be created. Please try again.");
@@ -346,18 +329,6 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {}, p
                         <td key={line.name} className="rvr-num">{money(line.final)}</td>
                       ))}
                     </tr>
-                    <tr>
-                      <td>Revenue vs previous year</td>
-                      {lines.map((line, i) => (
-                        <td key={line.name} className="rvr-num">{change(line.revenue, previous?.revenue[i])}</td>
-                      ))}
-                    </tr>
-                    <tr>
-                      <td>Result</td>
-                      {lines.map((line) => (
-                        <td key={line.name} className={`rvr-num ${line.final < 0 ? "rvr-loss" : ""}`}>{line.final < 0 ? "LOSS" : "Profit"}</td>
-                      ))}
-                    </tr>
                   </tbody>
                 </table>
 
@@ -434,7 +405,6 @@ function RevenueReport({ financialYears = [], year, onYearChange, values = {}, p
                     <tr><td>Total Revenue (incl. Interest)</td><td className="rvr-num">{money(totalRevenueWithInterest)}</td></tr>
                     <tr><td>Total Costs</td><td className="rvr-num">{money(totalCosts)}</td></tr>
                     <tr className="rvr-strong"><td>Net Income</td><td className="rvr-num">{money(netIncome)}</td></tr>
-                    <tr><td>Net Income vs {previous?.year || "previous year"}</td><td className="rvr-num">{change(netIncome, previous?.netIncome)}</td></tr>
                     <tr><td>Total Costs as % of Revenue</td><td className="rvr-num">{percent(costPercent)}</td></tr>
                     <tr><td>Net Margin (Net Income ÷ Total Revenue incl. Interest)</td><td className="rvr-num">{percent(netMargin)}</td></tr>
                   </tbody>

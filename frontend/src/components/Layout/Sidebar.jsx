@@ -254,6 +254,11 @@ function Sidebar({ isOpen }) {
  
         </NavLink> 
 
+        <NavLink to="/expenses" className="sidebar-link">
+          <MdPayments />
+          <span>Expenses</span>
+        </NavLink>
+
 
         {/* =================================================
             TAX RETURN SUMMARY

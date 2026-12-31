@@ -23,9 +23,8 @@ import { MdDescription, MdGridView, MdNorthEast, MdTableRows } from "react-icons
 import "./revenue.css";
 import "./revenueDashboard.css";
 import RevenueReport from "./RevenueReport";
-import AllYearsRevenueReport from "./AllYearsRevenueReport";
-import ExtraCharts from "./ExtraCharts";
 import CompareYears from "./CompareYears";
+import ManagementSummary from "./ManagementSummary";
 
 /* =========================================================
    FINANCIAL YEARS
@@ -337,8 +336,7 @@ function Revenue() {
     createInitialBreakdownData(financialYears)
   );
 
-  const [lockedYears, setLockedYears] = useState([]);
-  const isSaved = financialYears.length > 0 && financialYears.every((year) => lockedYears.includes(year));
+  const [isSaved, setIsSaved] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -405,7 +403,7 @@ function Revenue() {
             setInterestReceived(createInitialData(interestRows, result.years || []));
             setTds(createInitialTdsData(result.years || []));
             setNetIncomeBreakdown(createInitialBreakdownData(result.years || []));
-            setLockedYears(result.lockedYears || []);
+            setIsSaved(false);
           }
 
           return;
@@ -455,6 +453,13 @@ function Revenue() {
           result.years || []
         );
 
+        const lockState = checkAllRequiredFields(
+          loadedRevenue,
+          loadedExpenditure,
+          loadedSalary,
+          result.years || []
+        ).allFieldsFilled;
+
         if (isMounted) {
           setFinancialYears(result.years || []);
           setSelectedFinancialYear((result.years || []).slice(-1)[0] || "");
@@ -464,7 +469,7 @@ function Revenue() {
           setInterestReceived(loadedInterestReceived);
           setTds(loadedTds);
           setNetIncomeBreakdown(loadedBreakdown);
-          setLockedYears(result.lockedYears || []);
+          setIsSaved(lockState);
         }
       } catch (error) {
         console.error("Failed to load shared Revenue data:", error);
@@ -503,7 +508,7 @@ function Revenue() {
       setInterestReceived(normalizeRowData(result.data?.interestReceived, interestRows, years));
       setTds(normalizeTds(result.data?.tds, years));
       setNetIncomeBreakdown(normalizeBreakdown(result.data?.netIncomeBreakdown, years));
-      setLockedYears(result.lockedYears || []);
+      setIsSaved(true);
       setNewYear("");
       setNewEntryData({
         revenue: Object.fromEntries(revenueRows.map((row) => [row, ""])),
@@ -529,7 +534,7 @@ function Revenue() {
   ======================================================= */
 
   function handleRevenueChange(row, year, value) {
-    if (lockedYears.includes(year) || isLoading || isSaving) return;
+    if (isSaved || isLoading || isSaving) return;
 
     setIsDirty(true);
     setRevenue((previous) => ({
@@ -542,7 +547,7 @@ function Revenue() {
   }
 
   function handleExpenditureChange(row, year, value) {
-    if (lockedYears.includes(year) || isLoading || isSaving) return;
+    if (isSaved || isLoading || isSaving) return;
 
     setIsDirty(true);
     setExpenditure((previous) => ({
@@ -555,7 +560,7 @@ function Revenue() {
   }
 
   function handleSalaryChange(row, year, value) {
-    if (lockedYears.includes(year) || isLoading || isSaving) return;
+    if (isSaved || isLoading || isSaving) return;
 
     setIsDirty(true);
     setSalary((previous) => ({
@@ -568,7 +573,7 @@ function Revenue() {
   }
 
   function handleInterestReceivedChange(row, year, value) {
-    if (lockedYears.includes(year) || isLoading || isSaving) return;
+    if (isSaved || isLoading || isSaving) return;
 
     setIsDirty(true);
     setInterestReceived((previous) => ({
@@ -581,7 +586,7 @@ function Revenue() {
   }
 
   function handleTdsChange(year, value) {
-    if (lockedYears.includes(year) || isLoading || isSaving) return;
+    if (isSaved || isLoading || isSaving) return;
 
     setIsDirty(true);
     setTds((previous) => ({
@@ -591,7 +596,7 @@ function Revenue() {
   }
 
   function handleBreakdownChange(row, year, value) {
-    if (lockedYears.includes(year) || isLoading || isSaving) return;
+    if (isSaved || isLoading || isSaving) return;
 
     setIsDirty(true);
     setNetIncomeBreakdown((previous) => ({
@@ -604,8 +609,7 @@ function Revenue() {
   }
 
   function checkRevenueFields() {
-    const openYears = financialYears.filter((year) => !lockedYears.includes(year));
-    return checkAllRequiredFields(revenue, expenditure, salary, openYears);
+    return checkAllRequiredFields(revenue, expenditure, salary, financialYears);
   }
 
   /* =======================================================
@@ -761,15 +765,6 @@ function Revenue() {
       return;
     }
 
-    if (isSaved) {
-      showSavePopup({
-        success: false,
-        title: "Nothing to Save",
-        message: "All years are locked. Press Edit to change one.",
-      });
-      return;
-    }
-
     const { allFieldsFilled } = checkRevenueFields();
 
     if (!allFieldsFilled) {
@@ -777,7 +772,7 @@ function Revenue() {
         success: false,
         title: "Required Fields Missing",
         message:
-          "Please fill all required Revenue, Expenditure and Salary fields for every unlocked year before saving.",
+          "Please fill all required Revenue, Expenditure and Salary fields for every financial year before saving.",
       });
       return;
     }
@@ -879,7 +874,7 @@ function Revenue() {
         );
       }
 
-      setLockedYears(result.lockedYears || []);
+      setIsSaved(true);
       setIsDirty(false);
 
       showSavePopup({
@@ -906,35 +901,9 @@ function Revenue() {
      EDIT
   ======================================================= */
 
-  async function handleDeleteYear(year) {
-    if (!window.confirm(`Delete ${year} and all its figures? This cannot be undone.`)) return;
-    try {
-      const response = await fetch(`${REVENUE_API_URL}/years/${encodeURIComponent(year)}`, { method: "DELETE" });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.message || "Unable to delete.");
-      setFinancialYears((previous) => previous.filter((item) => item !== year));
-      setLockedYears((previous) => previous.filter((item) => item !== year));
-      setDataYearFilter("all");
-    } catch (error) {
-      showSavePopup({ success: false, title: "Unable to Delete", message: error.message });
-    }
-  }
-
-  // Unlocks the years on screen. Choose one year first to unlock only that year.
-  async function handleEdit() {
+  function handleEdit() {
     if (isLoading || isSaving) return;
-    try {
-      const response = await fetch(`${REVENUE_API_URL}/unlock`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ years: displayYears }),
-      });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.message || "Unable to unlock.");
-      setLockedYears(result.lockedYears || []);
-    } catch (error) {
-      showSavePopup({ success: false, title: "Unable to Edit", message: error.message });
-    }
+    setIsSaved(false);
   }
 
   /* =======================================================
@@ -1047,7 +1016,7 @@ function Revenue() {
           <td key={year}>
             <AmountInput
               value={values?.[row]?.[year] ?? ""}
-              disabled={lockedYears.includes(year) || isLoading || isSaving}
+              disabled={isSaved || isLoading || isSaving}
               onChange={(value) => onChange(row, year, value)}
             />
           </td>
@@ -1147,18 +1116,10 @@ function Revenue() {
     ];
     const lineRevenue = lineDefs.map((def) => rows.reduce((total, r) => total + getNumber(revenue[def.rev]?.[r.year]), 0));
     const lineTotal = lineRevenue.reduce((a, b) => a + b, 0);
-    // Salary is treated as fixed, direct expenditure as rising with revenue.
-    const breakEvenFor = (def, rev) => {
-      if (!def.sal) return "No salary recorded";
-      const direct = rows.reduce((total, r) => total + getNumber(expenditure[def.exp]?.[r.year]), 0);
-      const fixed = rows.reduce((total, r) => total + getNumber(salary[def.sal]?.[r.year]), 0);
-      if (rev <= 0) return "—";
-      return direct >= rev ? "Not reachable" : fixed / (1 - direct / rev);
-    };
     const lines = lineDefs.map((def, i) => {
       const rev = lineRevenue[i];
       const cost = rows.reduce((total, r) => total + getNumber(expenditure[def.exp]?.[r.year]) + (def.sal ? getNumber(salary[def.sal]?.[r.year]) : 0), 0);
-      return { name: def.name, color: def.color, rev, share: lineTotal > 0 ? (rev / lineTotal) * 100 : 0, contribution: rev - cost, breakEven: breakEvenFor(def, rev) };
+      return { name: def.name, color: def.color, rev, share: lineTotal > 0 ? (rev / lineTotal) * 100 : 0, contribution: rev - cost };
     });
 
     // Needs-attention checks
@@ -1199,7 +1160,7 @@ function Revenue() {
     ];
 
     return {
-      all, rows, tot, kpis, kpis2, cagr, lines, lossRows, gauge, ratios,
+      rows, tot, kpis, kpis2, cagr, lines, lossRows, gauge, ratios,
       attention: issues.slice(0, 6),
       periodLabel: all.length ? `${ovShortFy(all[0].year)} to ${ovShortFy(all[all.length - 1].year)}` : "—",
       asOf: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }),
@@ -1347,6 +1308,15 @@ function Revenue() {
           {!isLoading && !loadError && ov.rows.length === 0 && <div className="rvd-empty">No financial years yet. Use “+ Add entry” to create the first one.</div>}
 
           {ov.rows.length > 0 && <>
+          <ManagementSummary
+            financialYears={financialYears}
+            year={overviewYear}
+            revenue={revenue}
+            expenditure={expenditure}
+            salary={salary}
+            interestReceived={interestReceived}
+          />
+
           {/* PRIMARY KPIs */}
           <div className="rvd-kpi-grid">
             {ov.kpis.map((k) => (
@@ -1475,8 +1445,6 @@ function Revenue() {
             </article>
           </div>
 
-          <ExtraCharts rows={ov.rows} allRows={ov.all} expenditure={expenditure} expenditureRows={expenditureRows} />
-
           {/* SUMMARY TABLE */}
           <article className="rvd-card">
             <span className="rvd-eyebrow">SUMMARY</span>
@@ -1521,10 +1489,10 @@ function Revenue() {
           <article className="rvd-card">
             <span className="rvd-eyebrow">BUSINESS LINES</span>
             <h2>Which line earns its keep</h2>
-            <p className="rvd-sub">Contribution is revenue less the line’s own expenditure and salary. Break-even covers the line’s own salary only, not shared overheads, {overviewYear === "all" ? "all years" : overviewYear}.</p>
+            <p className="rvd-sub">Contribution is revenue less the line’s own expenditure and salary, {overviewYear === "all" ? "all years" : overviewYear}.</p>
             <div className="rvd-table-wrap">
               <table className="rvd-table rvd-lines-table">
-                <thead><tr><th>Business line</th><th className="r">Revenue</th><th className="r">Share</th><th className="r">Contribution</th><th className="r">Margin</th><th className="r">Break-even revenue</th></tr></thead>
+                <thead><tr><th>Business line</th><th className="r">Revenue</th><th className="r">Share</th><th className="r">Contribution</th><th className="r">Margin</th></tr></thead>
                 <tbody>
                   {ov.lines.map((l) => (
                     <tr key={l.name}>
@@ -1533,7 +1501,6 @@ function Revenue() {
                       <td className="r">{ovPct(l.share)}</td>
                       <td className={`r ${l.contribution < 0 ? "bad" : ""}`}>{ovFull(l.contribution)}</td>
                       <td className="r">{l.rev > 0 ? ovPct((l.contribution / l.rev) * 100) : "—"}</td>
-                      <td className="r">{typeof l.breakEven === "number" ? ovFull(l.breakEven) : l.breakEven}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1548,7 +1515,7 @@ function Revenue() {
 
       {activeTab === "forecast" && (
         <section className="rvd-screen">
-          <div className="rvd-notice"><strong>Forecast estimates only.</strong> The model uses the historical growth of each revenue line and the latest year’s costs: direct expenditure rises with revenue, salaries and depreciation stay flat, and tax follows profit. Forecast values are not saved as actual financial records. No AI or ML is used.</div>
+          <div className="rvd-notice"><strong>Forecast estimates only.</strong> The model uses the historical growth of each revenue line and historical cost-to-revenue ratios. Forecast values are not saved as actual financial records. No AI or ML is used.</div>
           <div className="rvd-pills"><span className="rvd-pills-label">SCENARIO</span>{["low", "base", "high"].map((scenario) => <button type="button" key={scenario} className={forecastScenario === scenario ? "active" : ""} onClick={() => setForecastScenario(scenario)}>{scenario[0].toUpperCase() + scenario.slice(1)}</button>)}</div>
           {(() => {
             const latestYear = financialYears[financialYears.length - 1];
@@ -1568,29 +1535,19 @@ function Revenue() {
             });
             const latestRevenue = latestYear ? revenueTotals[latestYear] || 0 : 0;
             const latestInterest = latestYear ? interestReceivedTotals[latestYear] || 0 : 0;
-            const at = (values, row) => getNumber(values[row]?.[latestYear]);
-            // Rises with revenue: direct and other expenditure.
-            const latestVariable = ["Recruitment Expenditure", "Franchisee Expenditure", "Job portal Expenditure", "Other Expenditure"].reduce((sum, row) => sum + at(expenditure, row), 0);
-            // Held at the latest level: salaries and depreciation.
-            const fixedCosts = (latestYear ? salaryTotals[latestYear] || 0 : 0) + at(expenditure, "Depreciation");
-            const latestTax = at(expenditure, "Income Tax");
-            const latestProfitBeforeTax = (latestYear ? netIncome[latestYear] || 0 : 0) + latestTax;
-            const taxRate = latestProfitBeforeTax > 0 ? latestTax / latestProfitBeforeTax : 0;
-            const historicalCostRatio = latestRevenue > 0 ? latestVariable / latestRevenue : 0;
+            const latestCosts = latestYear ? (expenditureTotals[latestYear] || 0) + (salaryTotals[latestYear] || 0) : 0;
+            const historicalCostRatio = latestRevenue > 0 ? latestCosts / latestRevenue : 0;
             const costRatio = forecastCostRatioOverride === "" ? historicalCostRatio : Math.max(0, Math.min(2, Number(forecastCostRatioOverride) / 100));
-            const forecastFor = (total) => {
-              const profit = total - total * costRatio - fixedCosts + latestInterest;
-              const tax = Math.max(0, profit) * taxRate;
-              return { net: profit - tax, costs: total * costRatio + fixedCosts + tax };
-            };
+            const interestRatio = latestRevenue > 0 ? latestInterest / latestRevenue : 0;
             const latestNet = latestYear ? netIncome[latestYear] || 0 : 0;
             const projections = [1, 2].map((step) => {
               const forecastYearStart = latestStart + step;
               const year = `FY ${forecastYearStart}-${forecastYearStart + 1}`;
               const projectedLines = lines.map((row, index) => getNumber(revenue[row]?.[latestYear]) * Math.pow(1 + Math.max(-0.5, baseGrowth[index] + scenarioAdjustment), step));
               const projectedRevenue = projectedLines.reduce((sum, amount) => sum + amount, 0);
-              const { net: projectedNet, costs: projectedCosts } = forecastFor(projectedRevenue);
-              const projectedInterest = latestInterest;
+              const projectedCosts = projectedRevenue * costRatio;
+              const projectedInterest = projectedRevenue * interestRatio;
+              const projectedNet = projectedRevenue - projectedCosts + projectedInterest;
               return { year, projectedLines, projectedRevenue, projectedCosts, projectedInterest, projectedNet };
             });
             // ---- Outlook chart data: actuals, base-case forecast and low-to-high band ----
@@ -1600,7 +1557,7 @@ function Revenue() {
                   sum + getNumber(revenue[row]?.[latestYear]) * Math.pow(1 + Math.max(-0.5, baseGrowth[index] + adjustment), step),
                 0
               );
-              return { revenue: total, net: forecastFor(total).net };
+              return { revenue: total, net: total - total * costRatio + total * interestRatio };
             };
             const shortRange = (label) => {
               const m = String(label).match(/(\d{4})-(\d{4})/);
@@ -1731,17 +1688,15 @@ function Revenue() {
                       </label>
                     ))}
                     <label className="rvd-assump-row">
-                      <span>Direct + other expenditure / revenue</span>
+                      <span>Expenditure + salary / revenue</span>
                       <input type="number" min="0" max="200" step="0.5" value={forecastCostRatioOverride === "" ? (historicalCostRatio * 100).toFixed(1) : forecastCostRatioOverride} onChange={(event) => setForecastCostRatioOverride(event.target.value)} />
                     </label>
                     <div className="rvd-assump-row static"><span>Scenario adjustment</span><strong>{scenarioAdjustment >= 0 ? "+" : ""}{(scenarioAdjustment * 100).toFixed(0)} pts</strong></div>
-                    <div className="rvd-assump-row static"><span>Salaries + depreciation (held flat)</span><strong>{ovFmt(fixedCosts)}</strong></div>
-                    <div className="rvd-assump-row static"><span>Interest (held flat)</span><strong>{ovFmt(latestInterest)}</strong></div>
-                    <div className="rvd-assump-row static"><span>Tax rate on profit</span><strong>{(taxRate * 100).toFixed(1)}%</strong></div>
+                    <div className="rvd-assump-row static"><span>Interest / revenue</span><strong>{(interestRatio * 100).toFixed(1)}%</strong></div>
                     <div className="rvd-assump-row static"><span>Latest actual net income</span><strong>{ovFmt(latestNet)}</strong></div>
                     <div className="rvd-assump-row static"><span>Forecast horizon</span><strong>2 years</strong></div>
                   </div>
-                  <p className="rvd-note">Defaults come from historical CAGR and latest actual costs. Change an assumption to test a different scenario.</p>
+                  <p className="rvd-note">Defaults come from historical CAGR and latest actual cost ratios. Change an assumption to test a different scenario.</p>
                 </article>
               </div>
 
@@ -1771,19 +1726,10 @@ function Revenue() {
         const pick = (rows, row) => getNumber(rows?.[row]?.[year]);
 
         return (
-          <>
           <RevenueReport
             financialYears={financialYears}
             year={year}
             onYearChange={setReportYear}
-            previous={financialYears[financialYears.indexOf(year) - 1] ? (() => {
-              const last = financialYears[financialYears.indexOf(year) - 1];
-              return {
-                year: last,
-                revenue: ["Recruitment Revenue", "Franchisee Revenue", "Job portal Revenue"].map((row) => getNumber(revenue[row]?.[last])),
-                netIncome: netIncome[last] || 0,
-              };
-            })() : null}
             values={{
               recruitmentRevenue: pick(revenue, "Recruitment Revenue"),
               franchiseeRevenue: pick(revenue, "Franchisee Revenue"),
@@ -1805,33 +1751,6 @@ function Revenue() {
               leadGeneration: pick(netIncomeBreakdown, "Lead Generation"),
             }}
           />
-          <AllYearsRevenueReport
-            financialYears={financialYears}
-            valuesByYear={Object.fromEntries(financialYears.map((item) => {
-              const get = (values, row) => getNumber(values[row]?.[item]);
-              return [item, {
-                recruitmentRevenue: get(revenue, "Recruitment Revenue"),
-                franchiseeRevenue: get(revenue, "Franchisee Revenue"),
-                jobPortalRevenue: get(revenue, "Job portal Revenue"),
-                recruitmentExpenditure: get(expenditure, "Recruitment Expenditure"),
-                franchiseeExpenditure: get(expenditure, "Franchisee Expenditure"),
-                jobPortalExpenditure: get(expenditure, "Job portal Expenditure"),
-                otherExpenditure: get(expenditure, "Other Expenditure"),
-                depreciation: get(expenditure, "Depreciation"),
-                incomeTax: get(expenditure, "Income Tax"),
-                recruitmentSalary: get(salary, "Recruitment Salary"),
-                franchiseeSalary: get(salary, "Franchisee Salary"),
-                directorSalary: get(salary, "Director Salary"),
-                keyExecutiveSalary: get(salary, "Key Executive Salary"),
-                interestReceived: get(interestReceived, "Interest Received"),
-                tds: getNumber(tds?.[item]),
-                director: get(netIncomeBreakdown, "Director"),
-                keyExpenses: get(netIncomeBreakdown, "Key Expenses"),
-                leadGeneration: get(netIncomeBreakdown, "Lead Generation"),
-              }];
-            }))}
-          />
-          </>
         );
       })()}
 
@@ -1855,9 +1774,6 @@ function Revenue() {
         {financialYears.map((year) => (
           <button type="button" key={year} className={dataYearFilter === year ? "active" : ""} onClick={() => setDataYearFilter(year)}>{year}</button>
         ))}
-        {financialYears.includes(dataYearFilter) && !lockedYears.includes(dataYearFilter) && (
-          <button type="button" onClick={() => handleDeleteYear(dataYearFilter)}>Delete {dataYearFilter}</button>
-        )}
       </div>
       {/* REVENUE */}
       <div className="rvd-card rvd-data-card ">
@@ -2074,7 +1990,7 @@ function Revenue() {
                   <td key={year}>
                     <AmountInput
                       value={tds?.[year] ?? ""}
-                      disabled={lockedYears.includes(year) || isLoading || isSaving}
+                      disabled={isSaved || isLoading || isSaving}
                       onChange={(value) => handleTdsChange(year, value)}
                     />
                   </td>
@@ -2091,7 +2007,7 @@ function Revenue() {
                         value={
                           netIncomeBreakdown?.[row]?.[year] ?? ""
                         }
-                        disabled={lockedYears.includes(year) || isLoading || isSaving}
+                        disabled={isSaved || isLoading || isSaving}
                         onChange={(value) =>
                           handleBreakdownChange(row, year, value)
                         }
