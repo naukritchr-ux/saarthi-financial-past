@@ -1,0 +1,4 @@
+.hub-tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid #eadfc4; }
+.hub-tabs button { padding: 10px 18px; font: inherit; font-weight: 600; color: #8b6a20; background: none; border: 0; border-bottom: 3px solid transparent; cursor: pointer; }
+.hub-tabs button[aria-current="page"] { color: #12263f; border-bottom-color: #c9a227; }
+.hub-tabs button:focus-visible { outline: 2px solid #c9a227; outline-offset: -2px; }

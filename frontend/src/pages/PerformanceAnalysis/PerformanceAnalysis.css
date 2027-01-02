@@ -19,3 +19,9 @@
 .analysis-page .pa-export button:focus-visible { outline: 2px solid #c9a227; outline-offset: 2px; }
 .analysis-page .pa-search { width: 270px; max-width: 100%; min-height: 36px; margin-bottom: 10px; padding: 6px 10px; font: inherit; font-size: 0.85rem; border: 1px solid #eadfc4; border-radius: 8px; }
 .analysis-page .pa-scroll { max-height: 520px; overflow: auto; }
+.analysis-page .rvd-table tbody tr.pa-net td { background: #f7eed3; }
+.analysis-page .pa-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.analysis-page .pa-actions button:disabled { opacity: 0.5; cursor: default; }
+.analysis-page .pa-actions .exp-secondary { color: #12263f; background: #fff; border: 1px solid #eadfc4; }
+.analysis-page .pa-input { width: 140px; max-width: 100%; padding: 4px 8px; font: inherit; text-align: right; border: 1px solid #c9a227; border-radius: 6px; }
+.analysis-page .pa-edited { color: #8b6a20; }

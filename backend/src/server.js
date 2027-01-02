@@ -22,6 +22,7 @@ const { createClient } = require("@supabase/supabase-js");
 const ledgerRoutes = require("./routes/ledgerRoutes");
 const revenueRoutes = require("./routes/revenueRoutes");
 const expenseRoutes = require("./routes/expenseRoutes");
+const performanceAdjustmentRoutes = require("./routes/performanceAdjustmentRoutes");
 const taxReturnSummaryRoutes = require("./routes/taxReturnSummaryRoutes");
 
 // ======================================================
@@ -157,6 +158,7 @@ app.use("/api/ledger", ledgerRoutes);
 
 app.use("/api/revenue", revenueRoutes);
 app.use("/api/expenses", expenseRoutes);
+app.use("/api/performance-adjustments", performanceAdjustmentRoutes);
 
 // ======================================================
 // TAX RETURN SUMMARY ROUTES

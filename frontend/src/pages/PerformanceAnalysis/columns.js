@@ -11,6 +11,7 @@ export const COLUMNS = [
   ["collection", "Collection %"],
   ["outstanding", "Outstanding (C)"],
   ["creditNote", "Credit note (CN)"],
+  ["tax", "GST on received"],
   ["share", "Franchisee share"],
   ["salary", "Salary"],
   ["profit", "Profit"],
@@ -22,6 +23,7 @@ export const COUNTS = ["clients", "enquiries", "placements"];
 export const PERCENTS = ["conversion", "growth", "collection"];
 
 export const show = (k, v) => {
+  if (typeof v === "string") return v;
   if (COUNTS.includes(k)) return v;
   if (PERCENTS.includes(k)) return v === null ? "—" : `${k === "growth" && v > 0 ? "+" : ""}${v.toFixed(1)}%`;
   return money(v);

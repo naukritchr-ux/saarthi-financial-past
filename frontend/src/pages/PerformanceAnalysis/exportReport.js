@@ -18,6 +18,7 @@ export function exportExcel(title, sections) {
 
 // The built-in PDF font has no rupee sign, so amounts are plain numbers under an "Rs." note.
 const cell = (v, kind) => {
+  if (typeof v === "string") return v;
   if (kind === "text" || COUNTS.includes(kind)) return String(v ?? "");
   if (v === null || v === undefined) return "-";
   if (PERCENTS.includes(kind)) return `${v.toFixed(1)}%`;
@@ -32,7 +33,7 @@ export function exportPdf(title, sections) {
   pdf.setFontSize(13).text(title, left, y);
   pdf.setFontSize(8).text("Amounts in Rs.", left, (y += 5));
 
-  sections.forEach(({ name, head, rows, kinds }) => {
+  sections.forEach(({ name, head, rows, kinds, rowKinds }) => {
     const first = 55;
     const other = (width - first) / (head.length - 1);
     const line = (values, bold) => {
@@ -59,7 +60,7 @@ export function exportPdf(title, sections) {
     pdf.setFont("helvetica", "bold").setFontSize(10).text(name, left, (y += 8));
     y += 2;
     line(head, true);
-    rows.forEach((r) => line(r.map((v, i) => cell(v, kinds[i])), false));
+    rows.forEach((r, n) => line(r.map((v, i) => cell(v, rowKinds ? rowKinds[n] : kinds[i])), false));
   });
 
   pdf.save(fileName(title, "pdf"));

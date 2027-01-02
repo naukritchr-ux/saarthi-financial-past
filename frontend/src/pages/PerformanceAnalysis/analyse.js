@@ -59,10 +59,19 @@ const placed = (row) => {
   return !Number.isNaN(joined.getTime()) && joined <= new Date() && text(row.Info).toUpperCase() !== "CN";
 };
 
+// GST inside a bill: total minus service charge. If the charge is blank or does
+// not fit the total, 18% GST is assumed to be included in the total.
+export function gst(row) {
+  const total = amount(row["Total Bill Amount"]);
+  const charge = amount(row["Service Charges"]);
+  const fits = charge >= 100 && !text(row["Service Charges"]).includes("%") && total >= charge && total <= charge * 1.3;
+  return fits ? total - charge : (total * 18) / 118;
+}
+
 // Totals for one set of records. Info: R = received, C = outstanding, CN = credit note.
 export function summarise(rows) {
   const clients = new Set();
-  const t = { enquiries: 0, placements: 0, billing: 0, received: 0, outstanding: 0, creditNote: 0, share: 0 };
+  const t = { enquiries: 0, placements: 0, billing: 0, received: 0, outstanding: 0, creditNote: 0, tax: 0, share: 0 };
   rows.forEach((row) => {
     if (key(row["Company Name"])) {
       clients.add(key(row["Company Name"]));
@@ -74,6 +83,7 @@ export function summarise(rows) {
     t.billing += billing;
     if (info === "R") {
       t.received += billing;
+      t.tax += gst(row);
       t.share += franchiseeShare(row);
     }
     if (info === "C") t.outstanding += billing;
@@ -110,7 +120,10 @@ export function salaryLookup(rows, salaries, role) {
       mine.set(member, (mine.get(member) || 0) + 1);
     });
   }
+  const display = new Map(rows.map((r) => [key(r["BD Member"]), text(r["BD Member"])]));
   return (name, y) => {
+    // parts lists what makes up the salary: the person first, then their BD members.
+    const parts = [{ name, amount: own(name, y) }];
     let salary = own(name, y) ?? 0;
     let missing = own(name, y) === undefined;
     const t = teams.get(y);
@@ -118,27 +131,37 @@ export function salaryLookup(rows, salaries, role) {
       // Anyone who leads a team that year is counted once, under their own name.
       if (t.leaders.has(member)) return;
       const paid = own(member, y);
+      parts.push({ name: display.get(member), amount: paid === undefined ? undefined : (paid * count) / t.records.get(member) });
       if (paid === undefined) missing = true;
       else salary += (paid * count) / t.records.get(member);
     });
-    return { salary, missing };
+    return { salary, missing, parts };
   };
 }
 
-// Profit = received billing - franchisee share on it - salary (not for franchisees).
+// Profit = received billing - GST on it - franchisee share on it - salary (not for franchisees).
 // For a quarter or month, salary is the yearly figure / 4 or / 12.
 export function performance(rows, name, years, { salaryFor, franchisee, period }) {
   const t = summarise(rows.filter((r) => years.includes(financialYear(r))));
   const months = PERIODS.find(([v]) => v === period)?.[2]?.length || 12;
   let salary = 0;
   let missing = 0;
+  // Team Leader view shows these two separately.
+  const split = { tlSalary: 0, tlMissing: 0, bdSalary: 0, bdMissing: 0 };
   if (!franchisee) {
     years.forEach((y) => {
       const cost = salaryFor(name, y);
       salary += (cost.salary * months) / 12;
+      const [leader, ...members] = cost.parts;
+      split.tlSalary += ((leader.amount ?? 0) * months) / 12;
+      split.tlMissing += leader.amount === undefined ? 1 : 0;
+      members.forEach((m) => {
+        split.bdSalary += ((m.amount ?? 0) * months) / 12;
+        split.bdMissing += m.amount === undefined ? 1 : 0;
+      });
       if (cost.missing && rows.some((r) => financialYear(r) === y)) missing += 1;
     });
   }
   const before = years.length === 1 ? summarise(rows.filter((r) => financialYear(r) === previousYear(years[0]))).billing : 0;
-  return { ...t, name, salary, missing, growth: change(t.billing, before), profit: t.received - t.share - salary };
+  return { ...t, ...split, name, salary, missing, growth: change(t.billing, before), profit: t.received - t.tax - t.share - salary };
 }

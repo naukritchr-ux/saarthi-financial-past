@@ -255,10 +255,6 @@ function Sidebar({ isOpen }) {
  
         </NavLink> 
 
-        <NavLink to="/expenses" className="sidebar-link">
-          <MdPayments />
-          <span>Expenses</span>
-        </NavLink>
 
         <NavLink to="/performance-analysis" className="sidebar-link">
           <MdBarChart />
