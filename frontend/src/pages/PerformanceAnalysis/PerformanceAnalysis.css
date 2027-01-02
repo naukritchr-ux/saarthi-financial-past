@@ -13,3 +13,9 @@
 .analysis-page .pa-none { padding: 8px 10px; color: #718096; }
 .analysis-page .pa-gain { color: #23684a; font-weight: 700; }
 .analysis-page .pa-loss { color: #9c372e; font-weight: 700; }
+.analysis-page .pa-export { display: flex; gap: 8px; margin-left: auto; }
+.analysis-page .pa-export button { height: 40px; padding: 0 14px; font: inherit; font-size: 0.85rem; font-weight: 600; color: #fff; background: #12263f; border: 0; border-radius: 8px; cursor: pointer; }
+.analysis-page .pa-export button:disabled { opacity: 0.5; cursor: default; }
+.analysis-page .pa-export button:focus-visible { outline: 2px solid #c9a227; outline-offset: 2px; }
+.analysis-page .pa-search { width: 270px; max-width: 100%; min-height: 36px; margin-bottom: 10px; padding: 6px 10px; font: inherit; font-size: 0.85rem; border: 1px solid #eadfc4; border-radius: 8px; }
+.analysis-page .pa-scroll { max-height: 520px; overflow: auto; }

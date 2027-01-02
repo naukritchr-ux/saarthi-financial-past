@@ -1,30 +1,22 @@
 import React, { useEffect, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useData } from "../../context/DataContext";
-import { ROLES, financialYear, key, performance, salaryMap, summarise } from "./analyse";
+import { PERIODS, ROLES, financialYear, inPeriod, key, performance, salaryLookup, salaryMap, summarise } from "./analyse";
+import { exportExcel, exportPdf } from "./exportReport";
+import PersonView from "./PersonView";
+import { CLIENT_COLUMNS, COLUMNS, money, show } from "./columns";
+import { clientList } from "./clientList";
 import "../Revenue/revenue.css";
 import "../Revenue/revenueDashboard.css";
 import "./PerformanceAnalysis.css";
 import Picker from "./Picker";
-
-const money = (n) => `${n < 0 ? "−" : ""}₹${Math.abs(Number(n)).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
-const COLUMNS = [
-  ["clients", "Acquired clients"],
-  ["billing", "Total billing"],
-  ["received", "Received (R)"],
-  ["outstanding", "Outstanding (C)"],
-  ["creditNote", "Credit note (CN)"],
-  ["share", "Franchisee share"],
-  ["salary", "Salary"],
-  ["profit", "Profit"],
-];
-const show = (k, v) => (k === "clients" ? v : money(v));
 
 function PerformanceAnalysis() {
   const { rows = [], loading, error } = useData();
   const [role, setRole] = useState("BD Member");
   const [person, setPerson] = useState("All");
   const [year, setYear] = useState("All");
+  const [period, setPeriod] = useState("All");
   const [measure, setMeasure] = useState("profit");
   const [salaries, setSalaries] = useState({});
   const [salaryError, setSalaryError] = useState(false);
@@ -42,20 +34,22 @@ function PerformanceAnalysis() {
   const columns = COLUMNS.filter(([k]) => !(franchisee && k === "salary"));
 
   const byName = new Map();
-  rows.forEach((r) => {
+  const periodRows = rows.filter((r) => inPeriod(r, period));
+  const options = { salaryFor: salaryLookup(rows, salaries, role), franchisee, period };
+  periodRows.forEach((r) => {
     const k = key(r[ROLES[role]]);
     if (k) byName.set(k, [...(byName.get(k) || []), r]);
   });
   const people = [...byName.values()]
     .filter((list) => list.some((r) => chosen.includes(financialYear(r))))
-    .map((list) => performance(list, String(list[0][ROLES[role]]).trim(), chosen, salaries, franchisee))
-    .sort((a, b) => b[measure] - a[measure]);
+    .map((list) => performance(list, String(list[0][ROLES[role]]).trim(), chosen, options))
+    .sort((a, b) => (b[measure] ?? -Infinity) - (a[measure] ?? -Infinity));
 
   const single = person !== "All";
   const mine = single ? byName.get(key(person)) || [] : [];
   const yearly = chosen
     .filter((y) => mine.some((r) => financialYear(r) === y))
-    .map((y) => ({ year: `FY ${y}`, ...performance(mine, person, [y], salaries, franchisee) }));
+    .map((y) => ({ year: `FY ${y}`, ...performance(mine, person, [y], options) }));
   const me = people.find((p) => key(p.name) === key(person));
   const total = (k) => (single ? me?.[k] || 0 : people.reduce((sum, p) => sum + p[k], 0));
   const missing = !franchisee && (single ? yearly : people).some((p) => p.missing > 0);
@@ -63,14 +57,43 @@ function PerformanceAnalysis() {
   // Whole team, year by year: money is the sum of every member; clients are counted once.
   const members = [...byName.values()].filter((list) => list.some((r) => chosen.includes(financialYear(r))));
   const team = chosen.map((y) => {
-    const each = members.map((list) => performance(list, String(list[0][ROLES[role]]).trim(), [y], salaries, franchisee));
+    const all = [...byName.values()].flat();
+    const each = [...byName.values()]
+      .filter((list) => list.some((r) => financialYear(r) === y))
+      .map((list) => performance(list, String(list[0][ROLES[role]]).trim(), [y], options));
     const sum = (k) => each.reduce((t, p) => t + p[k], 0);
+    // Rates and growth come from the team's records, not from adding up percentages.
+    const whole = performance(all, "", [y], { ...options, franchisee: true });
     return {
-      ...Object.fromEntries(["billing", "received", "outstanding", "creditNote", "share", "salary", "profit", "missing"].map((k) => [k, sum(k)])),
+      ...summarise(all.filter((r) => financialYear(r) === y)),
+      salary: sum("salary"),
+      profit: sum("profit"),
+      missing: sum("missing"),
+      growth: whole.growth,
       year: `FY ${y}`,
-      clients: summarise(members.flat().filter((r) => financialYear(r) === y)).clients,
     };
   });
+
+  const clientRows = mine.filter((r) => chosen.includes(financialYear(r)));
+  const periodName = PERIODS.find(([v]) => v === period)[1];
+  const title = `${single ? person : `${role} ranking`} - ${year === "All" ? "All years" : `FY ${year}`} - ${periodName}`;
+  const sections = () => {
+    const table = (name, first, list, label, cols = columns) => ({
+      name,
+      head: [first, ...cols.map(([, text]) => text)],
+      rows: list.map((p) => [label(p), ...cols.map(([k]) => p[k])]),
+      kinds: ["text", ...cols.map(([k]) => k)],
+    });
+    return single
+      ? [
+          table("By year", "Financial year", yearly, (p) => p.year),
+          table("Clients", "Client", clientList(clientRows), (c) => c.name, CLIENT_COLUMNS),
+        ]
+      : [
+          table("Ranking", role, people, (p) => p.name),
+          table("Team by year", "Financial year", team, (p) => p.year),
+        ];
+  };
 
   const head = (first) => (
     <thead><tr><th>{first}</th>{columns.map(([k, label]) => <th className="r" key={k}>{label}</th>)}</tr></thead>
@@ -97,7 +120,12 @@ function PerformanceAnalysis() {
           <Picker label="View" value={role} options={Object.keys(ROLES).map((r) => [r, r])} onChange={(r) => { setRole(r); setPerson("All"); }} />
           <Picker key={role} searchable label={role} value={person} options={[["All", "All"], ...[...byName.values()].map((l) => String(l[0][ROLES[role]]).trim()).sort().map((n) => [n, n])]} onChange={setPerson} />
           <Picker label="Financial year" value={year} options={[["All", "All years"], ...[...years].reverse().map((y) => [y, y])]} onChange={setYear} />
+          <Picker label="Quarter or month" value={period} options={PERIODS.map(([v, text]) => [v, text])} onChange={setPeriod} />
           {!single && <Picker label="Rank by" value={measure} options={columns} onChange={setMeasure} />}
+          <div className="pa-export">
+            <button type="button" disabled={loading || Boolean(error)} onClick={() => exportExcel(title, sections())}>Export Excel</button>
+            <button type="button" disabled={loading || Boolean(error)} onClick={() => exportPdf(title, sections())}>Export PDF</button>
+          </div>
         </article>
 
         {loading && <div className="rvd-card">Loading client records…</div>}
@@ -111,6 +139,7 @@ function PerformanceAnalysis() {
                 <article className="rvd-kpi" key={k}>
                   <div className="rvd-kpi-head"><span>{COLUMNS.find((c) => c[0] === k)[1]}</span></div>
                   <strong>{money(total(k))}</strong>
+                  {k === "received" && <small>Collection {show("collection", total("billing") ? (total("received") / total("billing")) * 100 : null)}</small>}
                 </article>
               ))}
             </div>
@@ -144,7 +173,7 @@ function PerformanceAnalysis() {
 
             <article className="rvd-card">
               <h2>{single ? `${person}: performance by financial year` : `${role} profit ranking`}</h2>
-              <p className="rvd-sub">Profit = received − franchisee share on received{franchisee ? "" : " − salary"}. A blank franchisee share is taken as 75% of the service charge amount. Other office costs are not deducted.{missing ? " * Salary missing for at least one year, so profit is overstated." : ""}</p>
+              <p className="rvd-sub">Profit = received − franchisee share on received{franchisee ? "" : " − salary"}. A blank franchisee share is taken as 75% of the service charge amount. Other office costs are not deducted.{role === "Team Leader" ? " Team Leader salary includes their BD members' salaries; a member under several leaders is split by record count." : ""}{period !== "All" ? " Salary is the yearly figure divided for the period." : ""} Collection % = received ÷ total billing. Billing change compares the same period of the previous year, so a year still in progress reads low. Placements are records whose joining date has passed, excluding credit notes.{missing ? " * Salary missing for at least one year, so profit is overstated." : ""}</p>
               <div className="rvd-table-wrap" style={{ overflowX: "auto" }}>
                 <table className="rvd-table">
                   {head(single ? "Financial year" : role)}
@@ -158,6 +187,8 @@ function PerformanceAnalysis() {
                 </table>
               </div>
             </article>
+
+            {single && <PersonView key={`${role}|${person}`} rows={clientRows} person={person} />}
           </>
         )}
       </div>
