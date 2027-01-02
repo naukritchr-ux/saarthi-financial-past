@@ -5,3 +5,5 @@
 .analysis-page .pa-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
 .analysis-page .pa-insights { padding-left: 18px; line-height: 1.6; color: #12263f; }
 .analysis-page .pa-filters input { width: 130px; min-height: 40px; box-sizing: border-box; padding: 8px 12px; font: inherit; color: #12263f; border: 1px solid #eadfc4; border-radius: 8px; }
+.analysis-page .pa-gain { color: #23684a; font-weight: 700; }
+.analysis-page .pa-loss { color: #9c372e; font-weight: 700; }
