@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useData } from "../../context/DataContext";
-import { ROLES, financialYear, key, performance, salaryMap } from "./analyse";
+import { ROLES, financialYear, key, performance, salaryMap, summarise } from "./analyse";
 import "../Revenue/revenue.css";
 import "../Revenue/revenueDashboard.css";
 import "./PerformanceAnalysis.css";
+import Picker from "./Picker";
 
 const money = (n) => `${n < 0 ? "−" : ""}₹${Math.abs(Number(n)).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 const COLUMNS = [
@@ -59,6 +60,18 @@ function PerformanceAnalysis() {
   const total = (k) => (single ? me?.[k] || 0 : people.reduce((sum, p) => sum + p[k], 0));
   const missing = !franchisee && (single ? yearly : people).some((p) => p.missing > 0);
 
+  // Whole team, year by year: money is the sum of every member; clients are counted once.
+  const members = [...byName.values()].filter((list) => list.some((r) => chosen.includes(financialYear(r))));
+  const team = chosen.map((y) => {
+    const each = members.map((list) => performance(list, String(list[0][ROLES[role]]).trim(), [y], salaries, franchisee));
+    const sum = (k) => each.reduce((t, p) => t + p[k], 0);
+    return {
+      ...Object.fromEntries(["billing", "received", "outstanding", "creditNote", "share", "salary", "profit", "missing"].map((k) => [k, sum(k)])),
+      year: `FY ${y}`,
+      clients: summarise(members.flat().filter((r) => financialYear(r) === y)).clients,
+    };
+  });
+
   const head = (first) => (
     <thead><tr><th>{first}</th>{columns.map(([k, label]) => <th className="r" key={k}>{label}</th>)}</tr></thead>
   );
@@ -81,10 +94,10 @@ function PerformanceAnalysis() {
 
       <div className="rvd-screen">
         <article className="rvd-card pa-filters">
-          <label>View<select value={role} onChange={(e) => { setRole(e.target.value); setPerson("All"); }}>{Object.keys(ROLES).map((r) => <option key={r}>{r}</option>)}</select></label>
-          <label>{role}<select value={person} onChange={(e) => setPerson(e.target.value)}><option value="All">All</option>{[...byName.values()].map((l) => String(l[0][ROLES[role]]).trim()).sort().map((n) => <option key={n}>{n}</option>)}</select></label>
-          <label>Financial year<select value={year} onChange={(e) => setYear(e.target.value)}><option value="All">All years</option>{[...years].reverse().map((y) => <option key={y}>{y}</option>)}</select></label>
-          {!single && <label>Rank by<select value={measure} onChange={(e) => setMeasure(e.target.value)}>{columns.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>}
+          <Picker label="View" value={role} options={Object.keys(ROLES).map((r) => [r, r])} onChange={(r) => { setRole(r); setPerson("All"); }} />
+          <Picker key={role} searchable label={role} value={person} options={[["All", "All"], ...[...byName.values()].map((l) => String(l[0][ROLES[role]]).trim()).sort().map((n) => [n, n])]} onChange={setPerson} />
+          <Picker label="Financial year" value={year} options={[["All", "All years"], ...[...years].reverse().map((y) => [y, y])]} onChange={setYear} />
+          {!single && <Picker label="Rank by" value={measure} options={columns} onChange={setMeasure} />}
         </article>
 
         {loading && <div className="rvd-card">Loading client records…</div>}
@@ -103,36 +116,35 @@ function PerformanceAnalysis() {
             </div>
 
             <article className="rvd-card">
-              <h2>{single ? `${person}: year by year` : `Top 10 by ${columns.find((c) => c[0] === measure)?.[1].toLowerCase() || "profit"}`}</h2>
-              <div style={{ height: 300 }}>
+              <h2>{single ? `${person}: year by year` : `Whole team: year by year (all ${role.toLowerCase()}s)`}</h2>
+              <div style={{ height: 320 }}>
                 <ResponsiveContainer width="100%" height="100%">
-                  {single ? (
-                    <BarChart data={yearly}>
-                      <CartesianGrid stroke="#eee9dc" vertical={false} />
-                      <XAxis dataKey="year" />
-                      <YAxis width={90} tickFormatter={money} />
-                      <Tooltip formatter={money} />
-                      <Legend />
-                      <Bar dataKey="billing" name="Total billing" fill="#12263f" maxBarSize={32} />
-                      <Bar dataKey="received" name="Received" fill="#c9a227" maxBarSize={32} />
-                      <Bar dataKey="profit" name="Profit" fill="#2f7d5b" maxBarSize={32} />
-                    </BarChart>
-                  ) : (
-                    <BarChart data={people.slice(0, 10)} layout="vertical" margin={{ right: 24 }}>
-                      <CartesianGrid stroke="#eee9dc" horizontal={false} />
-                      <XAxis type="number" tickFormatter={(v) => show(measure, v)} />
-                      <YAxis type="category" dataKey="name" width={170} interval={0} />
-                      <Tooltip formatter={(v) => show(measure, v)} />
-                      <Bar dataKey={measure} fill="#c9a227" maxBarSize={22} />
-                    </BarChart>
-                  )}
+                  <BarChart data={single ? yearly : team} margin={{ top: 8, right: 16 }}>
+                    <CartesianGrid stroke="#eee9dc" vertical={false} />
+                    <XAxis dataKey="year" />
+                    <YAxis width={110} tickFormatter={money} />
+                    <ReferenceLine y={0} stroke="#8a8272" />
+                    <Tooltip formatter={money} />
+                    <Legend />
+                    <Bar dataKey="billing" name="Total billing" fill="#12263f" maxBarSize={32} />
+                    <Bar dataKey="received" name="Received" fill="#c9a227" maxBarSize={32} />
+                    <Bar dataKey="profit" name="Profit" fill="#2f7d5b" maxBarSize={32} />
+                  </BarChart>
                 </ResponsiveContainer>
               </div>
+              {!single && (
+                <div className="rvd-table-wrap" style={{ overflowX: "auto" }}>
+                  <table className="rvd-table">
+                    {head("Financial year")}
+                    <tbody>{team.map((p) => <tr key={p.year}><td>{p.year}</td>{cells(p)}</tr>)}</tbody>
+                  </table>
+                </div>
+              )}
             </article>
 
             <article className="rvd-card">
               <h2>{single ? `${person}: performance by financial year` : `${role} profit ranking`}</h2>
-              <p className="rvd-sub">Profit = received − franchisee share on received{franchisee ? "" : " − salary"}. Other office costs are not deducted.{missing ? " * Salary missing for at least one year, so profit is overstated." : ""}</p>
+              <p className="rvd-sub">Profit = received − franchisee share on received{franchisee ? "" : " − salary"}. A blank franchisee share is taken as 75% of the service charge amount. Other office costs are not deducted.{missing ? " * Salary missing for at least one year, so profit is overstated." : ""}</p>
               <div className="rvd-table-wrap" style={{ overflowX: "auto" }}>
                 <table className="rvd-table">
                   {head(single ? "Financial year" : role)}

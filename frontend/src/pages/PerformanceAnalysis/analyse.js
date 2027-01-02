@@ -12,6 +12,16 @@ export function financialYear(row) {
   return y > 1900 ? `${y}-${String(y + 1).slice(-2)}` : "";
 }
 
+// A blank franchisee share falls back to 75% of the service charge amount, for
+// franchise records only. A typed 0 is kept. Values that look like a rate
+// ("8.33%" or under 100) are not amounts, so they are not used.
+export function franchiseeShare(row) {
+  if (text(row["Franchisee Share"]) !== "") return amount(row["Franchisee Share"]);
+  const charge = text(row["Service Charges"]);
+  if (!key(row["Franchise Name"]) || charge.includes("%") || amount(charge) < 100) return 0;
+  return amount(charge) * 0.75;
+}
+
 // Salary entries from the Expenses module, as { "name|2025-26": amount }.
 export function salaryMap(entries) {
   const map = {};
@@ -34,7 +44,7 @@ export function summarise(rows) {
     t.billing += billing;
     if (info === "R") {
       t.received += billing;
-      t.share += amount(row["Franchisee Share"]);
+      t.share += franchiseeShare(row);
     }
     if (info === "C") t.outstanding += billing;
     if (info === "CN") t.creditNote += billing;
