@@ -6,7 +6,8 @@ import {
   MdAssessment, 
   MdPayments,
   MdReceiptLong,
-  MdBarChart
+  MdBarChart,
+  MdAccountBalanceWallet
 } from "react-icons/md"; 
  
 import { 
@@ -259,6 +260,11 @@ function Sidebar({ isOpen }) {
         <NavLink to="/performance-analysis" className="sidebar-link">
           <MdBarChart />
           <span>Performance Analysis</span>
+        </NavLink>
+
+        <NavLink to="/expenses" className="sidebar-link">
+          <MdAccountBalanceWallet />
+          <span>Expenses</span>
         </NavLink>
 
 

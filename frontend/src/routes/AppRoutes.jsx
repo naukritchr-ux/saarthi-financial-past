@@ -12,7 +12,8 @@ import Reports from "../pages/Reports/Reports";
 import DownloadCenter from "../pages/DownloadCenter/DownloadCenter";
 import EnquirySheet from "../pages/EnquirySheet/EnquirySheet";
 import Revenue from "../pages/Revenue/revenue";
-import PerformanceHub from "../pages/PerformanceAnalysis/PerformanceHub";
+import PerformanceAnalysis from "../pages/PerformanceAnalysis/PerformanceAnalysis";
+import Expenses from "../pages/Expenses/Expenses";
 import TaxReturnSummary from "../pages/TaxReturnSummary/TaxReturnSummary";
 
 
@@ -93,8 +94,8 @@ function AppRoutes() {
         />
 
 
-        <Route path="/expenses" element={<Navigate to="/performance-analysis?tab=expenses" replace />} />
-        <Route path="/performance-analysis" element={<PerformanceHub />} />
+        <Route path="/expenses" element={<Expenses />} />
+        <Route path="/performance-analysis" element={<PerformanceAnalysis />} />
 
         {/* Revenue */}
 

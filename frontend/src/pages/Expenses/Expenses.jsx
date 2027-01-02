@@ -76,7 +76,9 @@ function Expenses() {
       .catch(() => {});
   }, []);
 
-  const years = [...new Set(rows.map((r) => r.financial_year))].sort();
+  // Entries with no amount (blank or 0) are not shown in the totals, chart or tables.
+  const valued = rows.filter((r) => Number(r.amount) > 0);
+  const years = [...new Set(valued.map((r) => r.financial_year))].sort();
   const sum = (year, category) =>
     rows.filter((r) => r.financial_year === year && (!category || r.category === category))
       .reduce((total, r) => total + Number(r.amount), 0);
@@ -92,7 +94,7 @@ function Expenses() {
   const byYear = [...salaryRows].sort((a, b) => a.financial_year.localeCompare(b.financial_year));
   const employees = [...new Map(byYear.map((r) => [person(r), r])).values()]
     .sort((a, b) => a.employee_name.localeCompare(b.employee_name));
-  const allYears = [...new Set([...YEARS, ...years])].sort();
+  const allYears = [...new Set([...YEARS, ...rows.map((r) => r.financial_year)])].sort();
   const positions = [...new Set(salaryRows.map((r) => r.position).filter(Boolean))].sort();
   const pickEmployee = (name) => {
     const known = employees.find((r) => person(r) === person({ employee_name: name }));
@@ -113,19 +115,12 @@ function Expenses() {
     setOpen(true);
     setMessage("");
       };
-  // One row per employee, office or expense name; the latest year supplies the extra column.
-  const rowsFor = (category) => {
+  // One row per employee or office; the latest year supplies the extra column.
+  const rowsFor = (category, source = rows) => {
     const { key } = TABLES[category];
-    const list = rows.filter((r) => r.category === category).sort((a, b) => a.financial_year.localeCompare(b.financial_year));
+    const list = source.filter((r) => r.category === category).sort((a, b) => a.financial_year.localeCompare(b.financial_year));
     return [...new Map(list.map((r) => [clean(r[key]), r])).values()].sort((a, b) => String(a[key]).localeCompare(String(b[key])));
   };
-  const addFor = (r, year) => {
-    setFormKey((k) => k + 1);
-    setEditId(null);
-    setForm({ ...toForm(r), financial_year: year, amount: "", note: "" });
-    setOpen(true);
-    setMessage("");
-      };
 
   const saved = (category, key) => [...new Set(rows.filter((r) => r.category === category).map((r) => r[key]).filter(Boolean))].sort();
 
@@ -145,18 +140,20 @@ function Expenses() {
 
   async function save() {
     const { key } = TABLES[form.category];
-    const repeated = rows.some(
+    const repeated = rows.find(
       (r) => r.id !== editId && r.category === form.category && r.financial_year === form.financial_year && clean(r[key]) === clean(form[key])
     );
-    if (repeated) {
+    // A hidden zero entry for the same year is overwritten instead of blocking the save.
+    const targetId = editId || (repeated && !(Number(repeated.amount) > 0) ? repeated.id : null);
+    if (repeated && repeated.id !== targetId) {
       setMessage("An amount is already entered for that year. Click it in the table to edit it.");
       return;
     }
     setBusy(true);
     setMessage("");
     try {
-      await api(editId ? `/api/expenses/${editId}` : "/api/expenses", {
-        method: editId ? "PUT" : "POST",
+      await api(targetId ? `/api/expenses/${targetId}` : "/api/expenses", {
+        method: targetId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
@@ -194,6 +191,7 @@ function Expenses() {
             <p>Track salary, rent and electricity across every financial year.</p>
           </div>
           <div className="rvd-banner-actions">
+            <button type="button" className="rvd-btn rvd-btn-gold" onClick={() => addNew("Salary")}>+ Add entry</button>
             {rows.length > 0 && <button type="button" className="rvd-btn rvd-btn-ghost" onClick={exportCsv}>Download CSV</button>}
           </div>
         </div>
@@ -246,33 +244,35 @@ function Expenses() {
         </>
       )}
 
+      {!valued.length && <p>No expense entries yet. Use “+ Add entry” to add one.</p>}
+
       {Object.entries(TABLES).map(([category, t]) => {
-        const list = rowsFor(category);
+        const list = rowsFor(category, valued);
+        if (!list.length) return null;
+        const shownYears = years.filter((y) => sum(y, category) > 0);
         return (
           <article className="rvd-card" key={category}>
             <div className="rvd-card-head">
               <div>
                 <h2>{t.title}</h2>
-                <p className="rvd-sub">Click an amount to edit it, or “Add” to fill in a year.</p>
+                <p className="rvd-sub">Click an amount to edit it.</p>
               </div>
-              <button type="button" className="rvd-btn rvd-btn-gold" onClick={() => addNew(category)}>+ Add {category.toLowerCase()}</button>
             </div>
             <div className="rvd-table-wrap" style={{ overflowX: "auto" }}>
               <table className="rvd-table">
-                <thead><tr><th>{t.label}</th>{t.extra && <th>{t.extraLabel}</th>}{allYears.map((y) => <th className="r" key={y}>{y}</th>)}</tr></thead>
+                <thead><tr><th>{t.label}</th>{t.extra && <th>{t.extraLabel}</th>}{shownYears.map((y) => <th className="r" key={y}>{y}</th>)}</tr></thead>
                 <tbody>
-                  {!list.length && <tr><td colSpan={allYears.length + (t.extra ? 2 : 1)}>No entries yet.</td></tr>}
                   {list.map((row) => (
                     <tr key={clean(row[t.key])}>
                       <td>{row[t.key]}</td>
                       {t.extra && <td>{row[t.extra] || "—"}</td>}
-                      {allYears.map((y) => {
-                        const entry = rows.find((r) => r.category === category && r.financial_year === y && clean(r[t.key]) === clean(row[t.key]));
+                      {shownYears.map((y) => {
+                        const entry = valued.find((r) => r.category === category && r.financial_year === y && clean(r[t.key]) === clean(row[t.key]));
                         return (
                           <td className="r" key={y}>
-                            <button type="button" className={`exp-cell${entry ? "" : " empty"}`} title={entry?.note || undefined} onClick={() => (entry ? edit(entry) : addFor(row, y))}>
-                              {entry ? money(entry.amount) : "+ Add"}
-                            </button>
+                            {entry ? (
+                              <button type="button" className="exp-cell" title={entry.note || undefined} onClick={() => edit(entry)}>{money(entry.amount)}</button>
+                            ) : "—"}
                           </td>
                         );
                       })}
@@ -280,7 +280,7 @@ function Expenses() {
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr><td className="strong">Total</td>{t.extra && <td />}{allYears.map((y) => <td className="r strong" key={y}>{money(sum(y, category))}</td>)}</tr>
+                  <tr><td className="strong">Total</td>{t.extra && <td />}{shownYears.map((y) => <td className="r strong" key={y}>{money(sum(y, category))}</td>)}</tr>
                 </tfoot>
               </table>
             </div>
@@ -292,9 +292,14 @@ function Expenses() {
 
       {open && (
         <div className="exp-overlay">
-          <div role="dialog" aria-modal="true" aria-label={`${editId ? "Edit" : "Add"} ${form.category}`} className="exp-dialog">
-            <header><h2>{editId ? "Edit" : "Add"} {form.category.toLowerCase()}</h2></header>
+          <div role="dialog" aria-modal="true" aria-label={editId ? `Edit ${form.category}` : "Add entry"} className="exp-dialog">
+            <header><h2>{editId ? `Edit ${form.category.toLowerCase()}` : "Add entry"}</h2></header>
             <div className="exp-body">
+          {!editId && (
+            <select aria-label="Expense type" value={form.category} onChange={(e) => { setForm({ ...EMPTY, category: e.target.value, financial_year: form.financial_year }); setFormKey((k) => k + 1); setMessage(""); }}>
+              {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          )}
           <Pick key={`y${formKey}`} label="Financial year" placeholder="FY 2027-2028" value={form.financial_year} options={allYears} onChange={setValue("financial_year")} />
           {form.category === "Salary" && (
             <>

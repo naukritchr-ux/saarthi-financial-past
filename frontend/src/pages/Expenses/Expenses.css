@@ -4,7 +4,6 @@
 
 .expenses-page .exp-cell { font: inherit; font-weight: 600; background: none; border: 1px solid transparent; border-radius: 6px; padding: 4px 8px; color: var(--rvd-navy, #12263f); cursor: pointer; }
 .expenses-page .exp-cell:hover, .expenses-page .exp-cell:focus-visible { border-color: #c9a227; background: #f7eed3; }
-.expenses-page .exp-cell.empty { color: #8b6a20; font-weight: 500; }
 
 .expenses-page .exp-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(18, 38, 63, 0.55); }
 .expenses-page .exp-dialog { width: min(440px, 100%); max-height: 90vh; overflow-y: auto; background: #fffdf7; border-radius: 14px; box-shadow: 0 20px 50px rgba(18, 38, 63, 0.3); }
